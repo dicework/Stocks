@@ -1,0 +1,29 @@
+{
+  "name": "ai-stock-advisor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test \"src/**/*.test.ts\"",
+    "typecheck": "node scripts/typecheck.mjs",
+    "verify": "node src/cli/verify-indicators.ts",
+    "scan": "node src/cli/scan.ts",
+    "daily": "node src/cli/daily.ts",
+    "journal": "node src/cli/journal.ts",
+    "backtest": "node src/cli/backtest.ts",
+    "world": "node src/cli/world.ts",
+    "server": "node src/server/index.ts",
+    "vendor": "node scripts/build-vendor.mjs"
+  },
+  "dependencies": {
+    "@mathieuc/tradingview": "^3.5.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "esbuild": "^0.24.2",
+    "typescript": "^5.8.3"
+  }
+}

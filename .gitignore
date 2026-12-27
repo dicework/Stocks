@@ -1,0 +1,12 @@
+# Keys
+.env
+
+# Your scans, positions, paper record and settings. Only the top folder: src/data is code.
+/data/
+
+node_modules/
+node_modules.stale-*/
+*.tmp
+
+# The original download
+/*.zip

@@ -1,0 +1,4 @@
+# Keep every file as it was tested, on Windows and on a Mac.
+* text=auto eol=lf
+# Windows reads its start and stop files safely only with Windows line endings.
+*.bat text eol=crlf
