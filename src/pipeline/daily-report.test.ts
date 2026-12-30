@@ -48,7 +48,7 @@ describe("dailyReport", () => {
     const text = section(report(), 1);
     has(text, "**Buy** label: **MU**");
     has(text, "stop at $102.00");
-    has(text, "ask Claude before you act");
+    has(text, "ask for a news check before you act");
   });
 
   it("puts a Sell on an owned stock before any Buy", () => {
@@ -63,10 +63,10 @@ describe("dailyReport", () => {
     has(section(text, 2), "| WDC | Sell | 2 at $100.00 | $110.00 | +10.0% | $90.00, 18% below the price |");
   });
 
-  it("asks for a first look by Claude at a company the owner holds, not at every company", () => {
+  it("asks for a first look at the news of a company the owner holds, not at every company", () => {
     const bought = confirmBuy(empty, { symbol: "WDC", providerSymbol: "NASDAQ:WDC", industry: null, sector: null, shares: 2, entryPrice: 100, entryDate: "2026-05-28", stop: 90, target: null });
-    has(section(report({}, scan(), bought), 1), "Ask Claude about **WDC** (Grow Inc.), which you own: Claude has not read its news yet.");
-    equal(section(report(), 1).includes("Ask Claude about"), false);
+    has(section(report({}, scan(), bought), 1), "Ask for a news check of **WDC** (Grow Inc.), which you own: its news has not been checked yet.");
+    equal(section(report(), 1).includes("Ask for a"), false);
   });
 
   it("warns about results due within a week for a company one could act on", () => {

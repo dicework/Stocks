@@ -37,6 +37,14 @@ a { color: var(--accent); }
 
 header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .head-left { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+@media (min-width: 761px) { header > .head-left:first-child { flex: 1 1 360px; } }
+.logins { display: flex; flex-wrap: wrap; gap: 10px; } .login { position: relative; } .login > .btn { display: inline-flex; align-items: center; gap: 8px; }
+.login-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); } .login[data-state="in"] .login-dot { background: var(--good); } .login[data-state="out"] .login-dot, .login[data-state="error"] .login-dot { background: var(--bad); } .login[data-state="waiting"] .login-dot { background: var(--warn); }
+.login-panel { position: absolute; z-index: 9; top: calc(100% + 6px); left: 0; width: 360px; max-height: calc(100vh - 90px); overflow: auto; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); box-shadow: 0 12px 32px rgba(0,0,0,.25); }
+.login-panel p { margin: 0 0 10px; } .login-status { font-weight: 600; overflow-wrap: anywhere; } .login-actions { display: flex; flex-wrap: wrap; gap: 8px; } .login-actions a { text-decoration: none; }
+.login:not([data-state="in"]) .login-settings { display: none; } .login[data-state="in"] .login-more { padding-top: 14px; border-top: 1px solid var(--border); } .login-settings .setting { grid-template-columns: 1fr 132px; } .login-settings .login-say { position: sticky; bottom: -14px; margin: 0 0 -14px; padding: 10px 0 14px; background: var(--panel); color: var(--muted); }
+@media (max-width: 760px) { .login-settings .login-say { bottom: 0; border-radius: var(--radius); } }
+@media (max-width: 760px) { header { position: relative; } .login { position: static; } .login-panel { right: 0; width: auto; max-height: none; overflow: visible; } }
 .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; }
 .pill.good { background: var(--good-bg); color: var(--good); } .pill.warn { background: var(--warn-bg); color: var(--warn); } .pill.bad { background: var(--bad-bg); color: var(--bad); }
 .pill.neutral { background: var(--panel-2); color: var(--muted); }
@@ -81,9 +89,12 @@ dialog.trade .error { color: var(--bad); font-size: 13px; min-height: 18px; }
 .strong-note { padding: 8px 12px; border-radius: 10px; background: var(--star-bg); color: var(--star); font-size: 14px; }
 .claude-box { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
 .claude-box p { margin: 0 0 10px; }
+.agree { font-weight: 600; margin: 14px 0 10px; }
+.two-ais { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; } .two-ais > section { min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); overflow-wrap: anywhere; } .two-ais h4 { margin: 0 0 8px; font-size: 14px; } .two-ais .verdict { margin-bottom: 10px; } .two-ais p { font-size: 14px; } .two-ais p:last-child { margin-bottom: 0; } .short .two-ais dl { grid-template-columns: 1fr; gap: 2px; margin: 0; } .short .two-ais dd { font-size: 14px; margin: 0 0 8px; } .short .two-ais dd:last-child { margin: 0; }
+@media (max-width: 560px) { .two-ais { grid-template-columns: 1fr; } }
 .tag { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 5px; margin-left: 6px; vertical-align: 1px; }
 .tag.good { background: var(--good-bg); color: var(--good); } .tag.warn { background: var(--warn-bg); color: var(--warn); } .tag.bad { background: var(--bad-bg); color: var(--bad); }
-.job { font-size: 13px; color: var(--muted); max-width: 420px; }
+.job { font-size: 13px; color: var(--muted); max-width: 420px; } .job:empty { display: none; }
 
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .tile { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); }
@@ -118,7 +129,7 @@ dialog.trade .error { color: var(--bad); font-size: 13px; min-height: 18px; }
 .why { align-self: flex-start; background: none; border: 0; color: var(--accent); padding: 0; font-weight: 600; }
 .badge { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: var(--panel-2); color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
 
-.tabs { display: flex; gap: 4px; margin: 4px 0 6px; border-bottom: 1px solid var(--border); }
+.tabs { display: flex; gap: 4px; margin: 4px 0 6px; border-bottom: 1px solid var(--border); } .tabs[hidden] { display: none; }
 .tabs button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 16px 9px; font: inherit; font-weight: 700; color: var(--muted); cursor: pointer; white-space: nowrap; }
 .tabs button:hover { color: var(--text); }
 .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
@@ -184,10 +195,121 @@ ul.changes { margin: 0; padding: 0; list-style: none; } ul.changes li { padding:
 .chart-tip { position: absolute; top: 8px; display: grid; grid-template-columns: auto auto; gap: 2px 12px; padding: 8px 10px; border-radius: 9px; background: var(--panel); border: 1px solid var(--border); box-shadow: 0 6px 18px rgba(0,0,0,.18); font-size: 12px; pointer-events: none; white-space: nowrap; }
 .chart-tip[hidden] { display: none; } .chart-tip b { grid-column: 1 / -1; }
 
+/* Crypto */
+.areas { display: inline-flex; gap: 4px; padding: 4px; margin: 0 0 10px; border-radius: 12px; background: var(--panel-2); }
+.areas button { border: 0; border-radius: 9px; padding: 8px 22px; background: none; color: var(--muted); font-weight: 700; } .areas button:hover { color: var(--text); }
+.areas button[aria-current="true"] { background: var(--panel); color: var(--text); box-shadow: 0 0 0 1px var(--border), var(--shadow); }
+@media (prefers-color-scheme: dark) { .areas button[aria-current="true"] { background: #323b47; box-shadow: none; } }
+/* The shared green is a little too light for small text on a light page. */
+@media (prefers-color-scheme: light) { #crypto-view, .coin-body, .crypto-pill { --good: #0c7350; } }
+#crypto-view :focus-visible, .coin-body :focus-visible, .areas button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#crypto-view .pill.neutral, .coin-body .pill.neutral, .pill.crypto-pill.neutral { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--muted) 45%, transparent); }
+.unseen { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+.crypto-part { margin-top: 52px; scroll-margin-top: 16px; } .crypto-part > h2 { font-size: 20px; margin: 0 0 6px; text-wrap: balance; } .crypto-lead { margin: 0 0 16px; font-size: 14px; max-width: 86ch; text-wrap: pretty; } .crypto-part > h2 + .panel { margin-top: 14px; }
+.banner.bad { background: var(--bad-bg); color: var(--bad); } .banner .linkish { color: inherit; font-weight: 600; font-size: inherit; } #crypto-alerts .banner { margin-bottom: 8px; } #crypto-alerts:not(:empty) { margin-bottom: 14px; }
+.today { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; margin: 0 0 12px; } .today h2 { font-size: 26px; line-height: 1.25; margin: 0 0 4px; letter-spacing: -.02em; text-wrap: balance; } .today p { margin: 0; }
+.today-answers { display: grid; grid-template-columns: 1fr 1fr; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); } .today-answers > div { display: grid; gap: 2px; align-content: start; } .today-answers > div + div { border-left: 1px solid var(--border); padding-left: 20px; } .today-answers b { font-size: 17px; }
+.today .today-others { margin-top: 14px; } .today-others .linkish { color: var(--accent); font-weight: 600; padding: 2px 0; margin-right: 8px; }
+.crypto-tiles small { font-size: 14px; font-weight: 500; color: var(--muted); letter-spacing: 0; } .crypto-tiles .sub { min-height: 1.5em; }
+.jumps { display: flex; flex-wrap: wrap; gap: 4px 2px; align-items: center; margin: 14px 0 0; } .jumps > span { margin-right: 6px; } .jumps button { border: 0; background: none; color: var(--accent); font-weight: 600; padding: 6px 8px; border-radius: 8px; } .jumps button:hover { background: var(--panel-2); }
+
+/* One box: the five strategies on top, the picked one open below it. */
+.strategy-box { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; scroll-margin-top: 16px; }
+.switch-line { display: flex; gap: 12px; align-items: flex-start; padding: 14px 20px; border-bottom: 1px solid var(--border); cursor: pointer; } .switch-line input { width: 18px; height: 18px; flex: none; margin: 2px 0 0; accent-color: var(--accent); }
+.strategies { display: grid; grid-template-columns: repeat(5, 1fr); }
+.strategy { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: var(--panel-2); color: var(--text); border: 0; border-bottom: 1px solid var(--border); padding: 14px 14px 12px; } .strategy + .strategy { border-left: 1px solid var(--border); }
+.strategy:hover { background: color-mix(in srgb, var(--panel) 50%, var(--panel-2)); } #crypto-view .strategy:focus-visible { outline-offset: -4px; }
+.strategy[aria-pressed="true"] { background: var(--panel); border-bottom-color: transparent; box-shadow: inset 0 3px 0 var(--accent); }
+.strategy-no b { color: var(--accent); } .strategy-name { line-height: 1.3; } .strategy-name::first-letter { text-transform: uppercase; } .strategy-now { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 10px; }
+.strategy-past { font-size: 12px; font-weight: 600; } .strategy > .strategy-past { margin-top: auto; } .strategy-past .muted { font-weight: 400; } .strategy-past.good { color: var(--good); } .strategy-past.warn { color: var(--warn); } .strategy-past.bad { color: var(--bad); }
+.strategy-panel { padding: 22px 20px 0; } .strategy-title { font-size: 18px; margin: 0; color: var(--text); text-transform: none; letter-spacing: -.01em; } .strategy-idea { margin: 2px 0 0; }
+.signal-line { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 16px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--bg); } .signal-line .pill { font-size: 14px; padding: 5px 13px; } .signal-line .btn { background: var(--panel); box-shadow: inset 0 0 0 1px var(--border); } .signal-line .btn:hover { background: var(--panel-2); } .signal-say { flex: 1; min-width: 220px; font-weight: 600; }
+.strategy-panel .two { gap: 8px 40px; margin-top: 8px; } .strategy-panel .two > div { min-width: 0; } .strategy-panel .table-wrap { margin: 16px 0 0; box-shadow: none; }
+.strategy-results { padding-top: 6px; border-top: 1px solid var(--border); } .strategy-panel .strategy-results { margin-top: 20px; } .strategy-results .verdict { padding: 7px 12px; margin: 0 0 12px; }
+.worth-head { margin: 0 0 6px; } .worth { display: grid; grid-template-columns: max-content 1fr max-content; gap: 6px 12px; align-items: center; font-size: 14px; margin: 0 0 16px; } .worth b { text-align: right; }
+.worth-bar { height: 8px; } .worth-bar span { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--accent); } .worth-bar .hold { background: var(--faint); }
+.facts { display: grid; grid-template-columns: fit-content(66%) 1fr; gap: 6px 20px; margin: 0; font-size: 14px; } .facts dt { color: var(--muted); } .facts dd { margin: 0; }
+.strategy-settings { margin: 22px -20px 0; padding: 0 20px 18px; border-top: 1px solid var(--border); } .strategy-settings h3 { margin-top: 16px; }
+.picks { display: flex; flex-wrap: wrap; gap: 12px 16px; } .pick { display: grid; gap: 4px; align-content: end; } .pick select, .fav-add input { font: inherit; font-size: 14px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--panel); color: var(--text); } .pick select { min-width: 150px; } .pick select.changed { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.own-settings { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 14px; }
+
+/* Tables: numbers line up on the right; `quiet` ones colour only what fell. */
+#crypto-view th.num, #crypto-view td.num { text-align: right; } #crypto-view td.none { color: var(--muted); } #crypto-view .coins td.num { white-space: nowrap; }
+#crypto-view .quiet .up { color: inherit; } .coins [data-live] { display: inline-block; min-width: 10ch; } [data-live-day]:empty::before { content: "\200b"; } [data-stop-hit][hidden] { display: none; }
+tr[data-coin], tr[data-strategy], .fav { cursor: pointer; } tr[data-coin]:hover, tr[data-strategy]:hover, .fav:hover { background: var(--panel-2); } #crypto-view tr:focus-visible { outline-offset: -2px; }
+.hold-row { background: var(--panel-2); } #crypto-view .rank { width: 1%; padding-right: 0; }
+
+.favs { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin: 14px 0 0; padding: 0; list-style: none; }
+.fav { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 10px 12px; align-items: end; padding: 14px 16px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); } .fav .linkish { position: relative; z-index: 1; padding: 4px; margin: -4px; justify-self: end; align-self: center; }
+.fav-name { border: 0; padding: 0; background: none; color: inherit; text-align: left; align-self: start; } .fav-name::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); } #crypto-view .fav-name:focus-visible { outline: 0; } #crypto-view .fav-name:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fav-price { text-align: right; font-weight: 600; } .fav-price .small { font-weight: 400; } .fav-say { display: flex; flex-wrap: wrap; gap: 6px 12px; min-height: 28px; align-items: center; }
+.fav-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; } .fav-add input { flex: 0 1 300px; min-width: 160px; } .fav-add input::placeholder { color: var(--muted); opacity: 1; }
+
+.choice { display: inline-flex; gap: 3px; padding: 3px; border-radius: 10px; background: var(--panel-2); } .choice button { border: 0; border-radius: 8px; padding: 6px 12px; background: none; color: var(--muted); font-size: 13px; font-weight: 600; } .choice button:hover { color: var(--text); } .choice button[aria-pressed="true"] { background: var(--panel); color: var(--text); box-shadow: 0 0 0 1px var(--border), var(--shadow); }
+@media (prefers-color-scheme: dark) { .choice button[aria-pressed="true"] { background: #323b47; box-shadow: none; } }
+ul.headlines { list-style: none; margin: 0; padding: 0; } ul.headlines li { padding: 10px 0; border-top: 1px solid var(--border); } ul.headlines li:first-child { border-top: 0; } ul.headlines a, .headline { color: var(--text); text-decoration: none; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; } ul.headlines a:hover { text-decoration: underline; } ul.headlines .block { margin-top: 2px; }
+ul.headlines.wide { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; margin-top: 6px; } ul.headlines.wide li { min-height: 85px; } ul.headlines.wide li:nth-child(2) { border-top: 0; }
+.waiting span { display: block; height: 12px; margin: 5px 0 12px; border-radius: 6px; background: var(--panel-2); } .waiting span + span { width: 40%; } ul.waiting { padding-bottom: 50px; }
+
+.past-start p { margin: 0 0 12px; } .past-groups > div { display: grid; grid-template-columns: 210px 1fr; gap: 4px 20px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--border); } .past-groups > div:first-child { padding-top: 0; } .past-groups .strategy-past { font-size: 14px; }
+.past-names { display: flex; flex-wrap: wrap; gap: 6px; } .past-names button { border: 1px solid var(--border); border-radius: 9px; padding: 5px 10px; background: none; color: var(--text); font-size: 13px; font-weight: 600; text-align: left; } .past-names button:hover { background: var(--panel-2); } .past-names .muted { font-weight: 400; } .past-again { margin-top: 14px; }
+.crypto-part .fold > summary, #crypto-how > summary { color: var(--text); } #crypto-how p { margin: 0; max-width: 78ch; font-size: 14px; } #crypto-how p.small { margin-top: 16px; } #crypto-how h3:first-child { margin-top: 0; } .filter-steps { max-width: 440px; box-shadow: none; }
+.words { display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; align-items: center; margin: 0; font-size: 14px; } .words dd { margin: 0; }
+
+/* One coin, in the drawer */
+.coin-now { margin-top: 10px; } .coin-now .value { font-size: 28px; font-weight: 700; letter-spacing: -.02em; } .coin-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; } .coin-links a { display: inline-flex; align-items: center; text-decoration: none; }
+.coin-body h3 { margin-top: 26px; } .coin-rules { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.coin-rule { padding: 0 14px; } .coin-rule + .coin-rule { border-top: 1px solid var(--border); } .coin-rule[open] { padding-bottom: 10px; } .coin-rule .gate .no { color: var(--muted); } .coin-rule p { margin: 8px 0 0 28px; }
+.coin-rule > summary { display: flex; gap: 10px; align-items: center; min-height: 48px; cursor: pointer; font-weight: 600; font-size: 14px; list-style: none; } .coin-rule > summary::-webkit-details-marker { display: none; } .coin-rule > summary::before { content: ""; width: 6px; height: 6px; flex: none; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); } .coin-rule[open] > summary::before { transform: rotate(45deg); } .coin-rule-name { flex: 1; }
+
+@media (max-width: 900px) {
+  /* The five strategies as a list: name on the left, signal on the right. */
+  .strategies { grid-template-columns: 1fr; }
+  .strategy { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; align-items: center; padding: 11px 16px; } .strategy + .strategy { border-left: 0; }
+  .strategy > * { grid-column: 1; } .strategy .strategy-now { grid-column: 2; grid-row: 1 / 4; margin: 0; justify-content: flex-end; max-width: 150px; }
+  .strategy[aria-pressed="true"] { border-bottom-color: var(--border); box-shadow: inset 4px 0 0 var(--accent); }
+}
+@media (max-width: 760px) {
+  .areas { display: flex; } .areas button { flex: 1; } #crypto-view .btn.small, .coin-body .btn.small { min-height: 40px; }
+  .crypto-part { margin-top: 40px; } .today { padding: 16px; } .today h2 { font-size: 23px; }
+  .today-answers { grid-template-columns: 1fr; gap: 14px; } .today-answers > div + div { border-left: 0; padding-left: 0; }
+  .jumps button { padding: 9px 8px; } .strategy-panel { padding: 18px 16px 0; } .switch-line { padding: 14px 16px; }
+  .strategy-settings { margin: 20px -16px 0; padding: 0 16px 16px; } .picks { display: grid; grid-template-columns: 1fr; } .pick select, .fav-add input { font-size: 16px; min-width: 0; } .signal-line .btn { width: 100%; }
+  .favs { grid-template-columns: 1fr; } .fav-add input { flex: 1; } ul.headlines.wide { grid-template-columns: 1fr; } ul.headlines.wide li:nth-child(2) { border-top: 1px solid var(--border); } ul.waiting { padding-bottom: 0; } ul.headlines.waiting li { min-height: 96px; } .stack [data-live] { min-width: 0; }
+  .past-groups > div { grid-template-columns: 1fr; gap: 8px; } .past-names button { padding: 8px 11px; }
+  /* Signals and trades become short cards, every figure with its name. */
+  .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .stack, .stack tbody { display: block; }
+  .stack tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; padding: 13px 14px; } .stack tr + tr { border-top: 1px solid var(--border); } .stack td { display: block; padding: 0; border: 0; }
+  #crypto-view .stack td.num { text-align: left; } .stack td[data-label]::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); } .stack td.none { display: none; }
+  .stack .says { text-align: right; text-wrap: balance; } .stack td.num .block:has([data-live-day]) { display: inline; margin-left: 6px; } .facts { grid-template-columns: fit-content(54%) 1fr; } #crypto-altcoins-sub { min-height: 3em; }
+.stack td.coin:not(:has(+ .says)) { grid-column: 1 / -1; }
+  /* The scanner keeps coin, score, price and month; the rest is on the coin's own page. */
+  .extra { display: none; } .quiet.coins td, .quiet.coins th { padding-left: 8px; padding-right: 8px; } .quiet.coins .rank { padding-left: 12px; }
+  .past td:first-child, .past th:first-child { position: sticky; left: 0; width: 150px; min-width: 150px; background: var(--panel); box-shadow: 1px 0 0 var(--border); } .past .hold-row td:first-child { background: var(--panel-2); }
+}
+@media (prefers-reduced-motion: no-preference) { .waiting span { animation: waiting 1.4s ease-in-out infinite alternate; } @keyframes waiting { to { opacity: .45; } } }
+
+/* Search */
+.search { position: relative; display: inline-block; vertical-align: top; width: min(480px, calc(100% - 260px)); margin: 0 0 10px 12px; }
+.search-box { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 6px 0 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--muted); box-shadow: var(--shadow); }
+.search-box:focus-within { border-color: var(--accent); outline: 1px solid var(--accent); }
+.search-box svg { flex: none; } .search-box input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; text-overflow: ellipsis; } .search-box input::placeholder { color: var(--muted); opacity: 1; }
+.search-box kbd { padding: 0 8px; margin-right: 6px; border: 1px solid var(--border); border-radius: 6px; font: inherit; font-size: 13px; } .search-box:focus-within kbd, .search-box button:not([hidden]) + kbd { display: none; }
+.search-box button { flex: none; width: 34px; height: 34px; border: 0; border-radius: 9px; background: none; color: var(--muted); } .search-box button:hover { background: var(--panel-2); color: var(--text); }
+.search-results { position: absolute; z-index: 9; top: calc(100% + 6px); left: 0; right: 0; max-height: min(480px, 65vh); overflow-y: auto; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); box-shadow: 0 12px 32px rgba(0,0,0,.22); }
+.found-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 44px; padding: 6px 10px; border-radius: 9px; cursor: pointer; } .found-row[aria-selected="true"] { background: var(--panel-2); box-shadow: inset 3px 0 0 var(--accent); }
+.found-row b { min-width: 58px; } .found-name { flex: 1 1 140px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.found-tags { display: flex; flex-wrap: wrap; gap: 4px; } .found-tags .tag { margin: 0; padding: 2px 7px; } .found-tags .tag.neutral { background: var(--panel-2); color: var(--muted); } .found-row[aria-selected="true"] .tag.neutral { background: var(--panel); }
+.found-head { margin-top: 4px; padding: 8px 10px 4px; border-top: 1px solid var(--border); font-size: 12px; font-weight: 600; color: var(--muted); } [role="group"]:first-child > .found-head { margin-top: 0; border-top: 0; }
+#search-note { margin: 0; padding: 8px 10px; font-size: 13px; color: var(--muted); } .found-links { display: flex; flex-wrap: wrap; gap: 8px; } .found-links a { display: inline-flex; align-items: center; text-decoration: none; }
+.search-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.found-here { background: var(--star-bg); outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (max-width: 760px) { .search { display: block; width: auto; margin: 0 0 10px; } .search-box input { font-size: 16px; } .search-box kbd { display: none; } .found-tags { flex-basis: 100%; } }
+
 /* Detail drawer */
 .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; z-index: 10; }
-.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(620px, 100%); background: var(--bg); z-index: 11; overflow-y: auto; transform: translateX(100%); transition: transform .2s ease; box-shadow: -8px 0 24px rgba(0,0,0,.18); }
-.drawer.open { transform: none; } .scrim.open { display: block; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(620px, 100%); background: var(--bg); z-index: 11; overflow-y: auto; transform: translateX(100%); transition: transform .2s ease; }
+.drawer.open { transform: none; box-shadow: -8px 0 24px rgba(0,0,0,.18); } .scrim.open { display: block; }
 .drawer-head { position: sticky; top: 0; background: var(--bg); padding: 16px 18px 12px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; z-index: 1; }
 .drawer-body { padding: 4px 18px 40px; }
 .close { background: var(--panel-2); color: var(--text); border: 0; border-radius: 10px; width: 36px; height: 36px; font-size: 18px; flex: none; }
@@ -230,12 +352,27 @@ ul.reasons { margin: 0; padding-left: 18px; } ul.reasons li { margin: 4px 0; }
     <div class="head-left">
       <span id="job" class="job"></span>
       <button id="stop-job" class="btn secondary small" type="button" hidden>Stop</button>
+      <div class="logins" id="logins"></div>
       <button id="open-settings" class="btn secondary" type="button">Settings</button>
       <button id="refresh-journal" class="btn secondary" type="button">Update prices</button>
       <button id="run-scan" class="btn" type="button">Run scan</button>
     </div>
   </header>
 
+  <nav class="areas" id="areas" aria-label="Market">
+    <button type="button" data-area="stocks">Stocks</button>
+    <button type="button" data-area="crypto">Crypto</button>
+  </nav>
+  <div class="search" id="search" role="search">
+    <div class="search-box">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <input id="search-field" type="text" role="combobox" aria-label="Search" aria-autocomplete="list" aria-expanded="false" aria-controls="search-list" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40">
+      <button id="search-clear" type="button" aria-label="Clear the search" hidden>✕</button>
+      <kbd aria-hidden="true" title="Press / to search">/</kbd>
+    </div>
+    <div class="search-results" id="search-results" hidden><div id="search-list" role="listbox" aria-label="Search results"></div><p id="search-note"></p></div>
+    <span class="search-say" id="search-say" role="status"></span>
+  </div>
   <nav class="tabs" id="tabs" aria-label="Strategy">
     <button type="button" data-tab="trends">Trends</button>
     <button type="button" data-tab="gold">Gold mines</button>
@@ -246,6 +383,7 @@ ul.reasons { margin: 0; padding-left: 18px; } ul.reasons li { margin: 4px 0; }
 
   <div id="trends-view" hidden></div>
   <div id="gold-view" hidden></div>
+  <div id="crypto-view" hidden></div>
 
   <div id="lists-view">
   <div id="banner"></div>
@@ -296,6 +434,7 @@ ul.reasons { margin: 0; padding-left: 18px; } ul.reasons li { margin: 4px 0; }
 
 <dialog class="trade" id="trade-dialog"></dialog>
 
+<script src="/crypto.js"></script>
 <script>
 "use strict";
 
@@ -325,13 +464,16 @@ let drawerKey = "";
 /** Each tab is one strategy: its own scan, paper record and backtest. My positions are shared. */
 const TABS = {
   trends: {
-    intro: "Where eight long-term themes are heading, and which of their companies, young ones included, are growing without being overpriced. Held for months, not weeks. Its own account: Settings → Trends.",
+    intro: "Where eight long-term themes are heading, and which of their companies, young ones included, are growing without being overpriced. Held for months, not weeks. It has its own account: fill in the amount in Settings.",
   },
   gold: {
-    intro: "A small side bet on smaller companies that could grow many times over: an equal stake in each, held for years. On paper only. Its own money: Settings → Gold mines.",
+    intro: "A small side bet on smaller companies that could grow many times over: an equal stake in each, held for years. On paper only, with its own money: Settings → Advanced → Gold mines.",
+  },
+  crypto: {
+    intro: "Ten strategies for Bitcoin and altcoins, checked once a day after 00:00 UTC, with live prices and news. It shows signals only: you place every order yourself.",
   },
   momentum: {
-    intro: "Growth stocks in a clean uptrend, bought on a breakout or a shallow pullback. Its own account: Settings → Momentum account and Trade plan.",
+    intro: "Growth stocks in a clean uptrend, bought on a breakout or a shallow pullback. It has its own account: fill in the amount in Settings.",
     mine: "My positions",
     ready: "Buy today",
     watch: "Watch: good stocks, wrong moment",
@@ -339,7 +481,7 @@ const TABS = {
     empty: "Nothing passes every rule today. That is a normal answer: no trade is better than a forced one.",
   },
   dip: {
-    intro: "The same kind of growth leaders, bought earlier: while they correct, on the day they close deeply oversold, and only when Jev finds no bad news behind the fall. A separate account, with its own positions, risk, paper record, backtest and Claude reviews: Settings → Corrections account.",
+    intro: "The same kind of growth leaders, bought earlier: while they correct, on the day they close deeply oversold, and only when Jev finds no bad news behind the fall. A separate account, with its own positions, risk, paper record, backtest and news checks: fill in the amount in Settings.",
     mine: "My positions: Corrections account",
     ready: "Buy the dip today",
     watch: "Watch: in a correction, waiting for the turn",
@@ -348,10 +490,19 @@ const TABS = {
   },
 };
 
-/** The tab shown, remembered on this computer only. */
-let tab = (() => {
+/** The tab an address such as /#crypto names, so a tab can be bookmarked. */
+function tabInAddress() {
+  const name = location.hash.slice(1);
+  return Object.hasOwn(TABS, name) ? name : null;
+}
+
+/** The tab shown: the one in the address, else the last one, remembered on this computer only. */
+let tab = tabInAddress() ?? (() => {
   try { return Object.hasOwn(TABS, localStorage.getItem("tab") ?? "") ? localStorage.getItem("tab") : "trends"; } catch { return "trends"; }
 })();
+
+/** Where the Stocks button leads back to. */
+let stockTab = tab === "crypto" ? (() => { try { const last = localStorage.getItem("stock-tab"); return last !== "crypto" && Object.hasOwn(TABS, last ?? "") ? last : "trends"; } catch { return "trends"; } })() : tab;
 
 /** Both lists as the server sent them; `state.scan`, `journal`, `backtest` and `scanOutdated` show the current tab's. */
 let lists = null;
@@ -366,9 +517,13 @@ function applyTab() {
 function showTab(next) {
   if (next === tab) return;
   tab = next;
-  try { localStorage.setItem("tab", tab); } catch {}
+  if (tab !== "crypto") stockTab = tab;
+  try { localStorage.setItem("tab", tab); localStorage.setItem("stock-tab", stockTab); } catch {}
+  history.replaceState(null, "", `#${tab}`);
+  syncCryptoLive();
   closeDrawer();
-  if (!isListTab()) { load(); return; }
+  document.dispatchEvent(new Event("tabchange"));
+  if (!isListTab()) return load().catch(showLoadError);
   applyTab();
   render();
 }
@@ -395,7 +550,9 @@ function newsDays() {
 
 function renderTabs() {
   for (const b of document.querySelectorAll("#tabs [data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
+  for (const b of document.querySelectorAll("#areas [data-area]")) b.setAttribute("aria-current", String((b.dataset.area === "crypto") === (tab === "crypto")));
   const t = TABS[tab];
+  $("tabs").hidden = tab === "crypto"; $("crypto-view").hidden = tab !== "crypto";
   $("tab-intro").textContent = t.intro;
   $("trends-view").hidden = tab !== "trends"; $("gold-view").hidden = tab !== "gold"; $("lists-view").hidden = !isListTab();
   $("refresh-journal").hidden = !isListTab();
@@ -412,19 +569,75 @@ const VERDICT = {
   argues_against: { cls: "bad", text: "argues against it" },
 };
 
-const STRONG_TITLE = "Claude supports this trade with high conviction, and every point it makes checks out against its sources. Still your decision.";
+// ---- a news check: Claude's, Codex's or both. One saved before Codex was added carries no name and is Claude's.
 
-/** A review carried over from an earlier scan. Scans saved before reviews were kept carry no deepFrom. */
-function earlierReview(c) {
-  return Boolean(c.deep && c.deepFrom && c.deepFrom.scanDate !== state.scan?.asOfDate);
+const aiOf = (review) => review.ai ?? "claude";
+const aiTitle = (name) => LOGINS[name].title;
+/** "Claude", or "Claude and Codex". */
+const aiNames = (names) => words(names.map(aiTitle));
+/** "your Claude plan", or "your Claude and ChatGPT plans". */
+const aiPlans = (names) => `your ${words(names.map((n) => LOGINS[n].plan))} plan${names.length > 1 ? "s" : ""}`;
+const NOBODY = "Nobody can check the news yet: log in to Claude or Codex at the top of the page, or switch one on there.";
+
+/** The AIs a news check would ask: switched on and, as far as the page knows, signed in. The server looks again before it asks. */
+function readyAis() {
+  return state.settings.ais.filter((name) => ["in", "checking"].includes(loginState[name].state));
 }
 
-/** A review that still shapes the decision: this scan's, or an earlier one inside the news window. */
-function reviewCounts(c) {
-  return Boolean(c.deep) && (c.deepFrom?.counts ?? true);
+/** A review carried over from an earlier scan. */
+const fromEarlier = (r) => r.scanDate !== state.scan?.asOfDate;
+/** The reviews that still shape the decision: this scan's, and earlier ones inside the news window. */
+const countingReviews = (c) => c.reviews.filter((r) => r.counts);
+/** Those of `ais` that have not checked this stock for this scan yet. */
+const stillToAsk = (c, ais) => ais.filter((name) => !c.reviews.some((r) => aiOf(r.review) === name && !fromEarlier(r)));
+
+/** Everyone who checked it backs it strongly. */
+function isStrong(c) {
+  const reviews = countingReviews(c);
+  return reviews.length > 0 && reviews.every((r) => r.review.standout);
+}
+function strongTitle(c) {
+  const names = countingReviews(c).map((r) => aiOf(r.review));
+  return `${aiNames(names)} ${names.length > 1 ? "support" : "supports"} this trade with high conviction, and every point checks out against its sources. Still your decision.`;
 }
 
-/** A running Claude job for the list on this tab; a stock can be on both lists. */
+/** The button that asks for a news check, in whatever state it should be in right now. */
+function checkButton({ attribute, symbol, size, checked, running, queued = false }) {
+  const cls = `btn ${size === "small" ? "secondary small" : ""}`;
+  const ais = readyAis();
+  const off = (text, title = "") => `<button class="${cls}" type="button" disabled${title ? ` title="${esc(title)}"` : ""}>${text}</button>`;
+  if (running) return off("Checking the news…");
+  if (queued) return off("Waiting its turn…");
+  if (ais.length === 0) return off("Check the news", NOBODY);
+  const label = checked ? "Check the news again" : size === "small" ? "Check the news" : `Check the news with ${aiNames(ais)}`;
+  return `<button class="${cls}" type="button" ${attribute}="${esc(symbol)}" title="Asks ${esc(aiNames(ais))}" ${state.job?.running ? "disabled" : ""}>${label}</button>`;
+}
+
+/** Why one AI's answer is missing after the last check of this stock, while the other one did answer. */
+function missedAnswer(symbol) {
+  const job = state.job;
+  if (!job || job.running) return "";
+  const missed = job.symbol === symbol ? job.failed : (job.progress?.partly ?? []).filter((p) => p.symbol === symbol);
+  return missed.map((f) => `<p class="small" style="color:var(--warn)">${esc(aiTitle(f.ai))} gave no answer this time: ${esc(f.message)}</p>`).join("");
+}
+
+/** Whether two answers agree, in one sentence. `warns` tells if an answer speaks against the stock. */
+function agreement(checks, warns) {
+  const reviews = checks.map((c) => c.review);
+  if (!checks.every((c) => c.counts)) return checks.some((c) => c.counts) ? "One of these answers is too old to count." : "Both answers are too old to count.";
+  const names = aiNames(reviews.map(aiOf));
+  const against = reviews.filter(warns);
+  if (against.length === 1) return `${names} do not agree. One warning is enough to hold back a Buy, so ${aiTitle(aiOf(against[0]))}'s counts.`;
+  if (reviews[0].verdict === reviews[1].verdict) return `${names} agree.`;
+  return against.length ? `${names} both warn against it.` : `${names} do not fully agree, but neither warns against it.`;
+}
+
+/** Two answers next to each other, each under its own name. */
+function sideBySide(checks, warns, body) {
+  return `<p class="agree">${esc(agreement(checks, warns))}</p><div class="two-ais">${checks.map((c) => `<section><h4>${esc(aiTitle(aiOf(c.review)))}</h4>${body(c)}</section>`).join("")}</div>`;
+}
+
+/** A running news check for the list on this tab; a stock can be on both lists. */
 function reviewJob() {
   const job = state.job;
   return job?.running && (job.kind === "deep" || job.kind === "deep-batch") && (job.strategy ?? "momentum") === tab ? job : null;
@@ -437,43 +650,34 @@ function reviewRunning(symbol) {
   return (job.progress?.active ?? []).includes(symbol);
 }
 
-/** Waiting its turn in a running batch of Claude reviews. */
+/** Waiting its turn in a running batch of news checks. */
 function reviewQueued(symbol) {
   const job = reviewJob();
   if (!job || job.kind !== "deep-batch" || job.stopRequested || !job.queue.includes(symbol)) return false;
-  const failed = (job.progress?.failed ?? []).some((f) => f.symbol === symbol);
+  const answered = [...(job.progress?.failed ?? []), ...(job.progress?.partly ?? [])].some((f) => f.symbol === symbol);
   const c = bySymbol.get(symbol);
-  return !failed && !reviewRunning(symbol) && !(c?.deep && !earlierReview(c));
+  return !answered && !reviewRunning(symbol) && (!c || stillToAsk(c, job.ais).length > 0);
 }
 
-/** The "Check news with Claude" button, in whatever state it should be in right now. */
-function claudeButton(c, size = "small") {
-  const sym = c.fundamentals.symbol;
-  const cls = `btn ${size === "small" ? "secondary small" : ""}`;
-  if (!state.settings.deepEnabled) {
-    return `<button class="${cls}" type="button" disabled title="Open Settings to see what is missing">Check news with Claude</button>`;
-  }
-  if (reviewRunning(sym)) return `<button class="${cls}" type="button" disabled>Claude is researching…</button>`;
-  if (reviewQueued(sym)) return `<button class="${cls}" type="button" disabled>Waiting for Claude…</button>`;
-  const label = c.deep ? "Check news again" : size === "small" ? "Check news with Claude" : `Ask Claude about ${esc(sym)}`;
-  return `<button class="${cls}" type="button" data-deep="${esc(sym)}" ${state.job?.running ? "disabled" : ""}>${label}</button>`;
+function newsButton(c, size = "small") {
+  const symbol = c.fundamentals.symbol;
+  return checkButton({ attribute: "data-deep", symbol, size, checked: c.reviews.length > 0, running: reviewRunning(symbol), queued: reviewQueued(symbol) });
 }
 
 /**
- * Why a Claude review is worth asking for, or null. The scan sets the reason; it stops
- * mattering once Claude is off or a review that counts exists or is on its way.
- * Scans saved before the field existed carry none.
+ * Why a news check is worth asking for, or null. The scan sets the reason; it stops
+ * mattering when nobody can be asked, or once a check that counts exists or is on its way.
  */
-function claudeCheckHint(c) {
+function checkHint(c) {
   const sym = c.fundamentals.symbol;
-  const reason = c.decision.claudeCheck;
-  if (!reason || !state.settings.deepEnabled || reviewCounts(c) || reviewRunning(sym) || reviewQueued(sym)) return null;
+  const reason = c.decision.aiCheck;
+  if (!reason || readyAis().length === 0 || countingReviews(c).length || reviewRunning(sym) || reviewQueued(sym)) return null;
   return reason;
 }
 
-function claudeCheckChip(c) {
-  const reason = claudeCheckHint(c);
-  return reason ? `<span class="chip hint" title="${esc(reason)}">Worth a Claude check</span>` : "";
+function checkChip(c) {
+  const reason = checkHint(c);
+  return reason ? `<span class="chip hint" title="${esc(reason)}">Worth a news check</span>` : "";
 }
 
 function marketPill(scan) {
@@ -544,7 +748,7 @@ function renderMt5() {
   const typical = m.broker?.typicalFinancingPct;
   const used = state.settings.financingPctPerYear;
   if (typical !== null && typical !== undefined && Math.abs(typical - used) >= 0.5) {
-    notes.push(`Your broker charges about ${typical.toFixed(1)}% a year to hold shares overnight; the paper record and backtest use ${used}% (Settings → Costs).`);
+    notes.push(`Your broker charges about ${typical.toFixed(1)}% a year to hold shares overnight; the paper record and backtest use ${used}% (Settings → Advanced → Costs).`);
   }
   if (m.brokerError) notes.push(`Could not read the broker's list of shares: ${m.brokerError}`);
   const rows = v.positions.map((p) => {
@@ -702,12 +906,10 @@ function readyCard(c) {
   const reward = p.shares * (p.target1 - p.entry);
   // A card keeps each warning to a line; the full text is on hover and in "Why this trade".
   const chips = c.decision.warnings.map((w) => `<span class="chip" title="${esc(w)}">${esc(w.length > 110 ? `${w.slice(0, 107).trimEnd()}…` : w)}</span>`).join("");
-  const deep = reviewCounts(c)
-    ? `<span class="chip ${VERDICT[c.deep.verdict].cls}">Claude${earlierReview(c) ? ` on ${day(c.deep.analyzedAt)}` : ""}: ${VERDICT[c.deep.verdict].text}</span>`
-    : "";
+  const said = countingReviews(c).map((r) => `<span class="chip ${VERDICT[r.review.verdict].cls}">${esc(aiTitle(aiOf(r.review)))}${fromEarlier(r) ? ` on ${day(r.review.analyzedAt)}` : ""}: ${VERDICT[r.review.verdict].text}</span>`).join("");
   return `<article class="card ready">
     <div class="card-top">
-      <div><div class="sym">${esc(f.symbol)}${c.deep?.standout && reviewCounts(c) ? ` <span class="badge star" title="${STRONG_TITLE}">★ Strong</span>` : ""}</div><div class="company">${esc(f.name ?? "")}</div></div>
+      <div><div class="sym">${esc(f.symbol)}${isStrong(c) ? ` <span class="badge star" title="${esc(strongTitle(c))}">★ Strong</span>` : ""}</div><div class="company">${esc(f.name ?? "")}</div></div>
       <div class="score"><span class="badge">${esc(setupLabel(c.technical.setup.type))}</span><b class="num">${c.technical.score.toFixed(0)}</b><span>score / 100</span></div>
     </div>
     <div class="action">${held ? `In your MT5 account: ${held.volume} at ${usd(held.priceOpen)}` : owned ? `You own ${owned.shares} share${owned.shares === 1 ? "" : "s"}, bought at ${usd(owned.entryPrice)}` : `Buy ${p.shares} share${p.shares === 1 ? "" : "s"}${c.broker ? ` <span class="small muted">as ${esc(c.broker.name)} at your broker</span>` : ""}`}</div>
@@ -719,12 +921,12 @@ function readyCard(c) {
     ${rrBar(p)}
     <div class="small">Near ${usd(p.entry)}: risk <b class="num">${usd(riskAtEntry, 0)}</b> to make <b class="num up">${usd(reward, 0)}</b> (${p.rewardToRisk1.toFixed(1)}×).
       <span class="muted">Worst case at the ${usd(p.maxEntry)} limit: risk ${usd(p.riskAmount, 0)} (${p.riskPct.toFixed(2)}% of the account).</span></div>
-    <div class="chips">${deep}${claudeCheckChip(c)}${chips}</div>
+    <div class="chips">${said}${checkChip(c)}${chips}</div>
     <div class="card-actions">
       ${mt5
         ? held ? `<span class="owned">✓ In your MT5 account</span>` : `<span class="small muted">Place it in MT5; it appears under My positions by itself.</span>`
         : owned ? `<span class="owned">✓ Recorded in My positions</span>` : `<button class="btn small" type="button" data-buy="${esc(f.symbol)}">I bought it</button>`}
-      ${claudeButton(c)}
+      ${newsButton(c)}
     </div>
     <button class="why" type="button" data-open="${esc(f.symbol)}">Why this trade ›</button>
   </article>`;
@@ -757,14 +959,12 @@ function listHead(why) {
 }
 
 function listRow(c) {
-  const tag = !reviewCounts(c)
-    ? ""
-    : c.deep.standout
-      ? `<span class="tag star" title="${STRONG_TITLE}">★ Strong</span>`
-      : `<span class="tag ${VERDICT[c.deep.verdict].cls}">Claude</span>`;
+  const tag = isStrong(c)
+    ? `<span class="tag star" title="${esc(strongTitle(c))}">★ Strong</span>`
+    : countingReviews(c).map((r) => `<span class="tag ${VERDICT[r.review.verdict].cls}" title="${esc(aiTitle(aiOf(r.review)))} ${VERDICT[r.review.verdict].text}">${esc(aiTitle(aiOf(r.review)))}</span>`).join("");
   return `<div class="row" data-open="${esc(c.fundamentals.symbol)}" role="button" tabindex="0">
     <span class="s">${esc(c.fundamentals.symbol)}${tag}</span>
-    <span class="r">${esc(c.decision.reasons[0] ?? c.decision.headline)}${claudeCheckChip(c)}</span>
+    <span class="r">${esc(c.decision.reasons[0] ?? c.decision.headline)}${checkChip(c)}</span>
     <span class="j">${newsTag(c)}</span>
     <span class="n num">${c.technical.score.toFixed(0)}</span>
   </div>`;
@@ -1010,18 +1210,18 @@ function followUpSection() {
 
 function renderLayers() {
   const { journal, settings, scan } = state;
-  const jevOn = settings.jevEnabled, deepOn = settings.deepEnabled;
+  const jevOn = settings.jevEnabled;
   const groups = journal.layers;
   const table = groups.length
-    ? `<div class="stat-grid"><span class="h">What it said</span><span class="h">Trades</span><span class="h">Avg result</span>${groups.map((g) => `<span>${esc(g.layer === "jev" ? "Jev" : "Claude")}: ${esc(g.group.replace("_", " "))}</span><span class="num">${g.trades}</span><span class="num ${g.meanR >= 0 ? "up" : "down"}">${g.meanR >= 0 ? "+" : ""}${g.meanR.toFixed(2)}R</span>`).join("")}</div>`
+    ? `<div class="stat-grid"><span class="h">What it said</span><span class="h">Trades</span><span class="h">Avg result</span>${groups.map((g) => `<span>${esc(g.layer === "jev" ? "Jev" : aiTitle(g.layer))}: ${esc(g.group.replace("_", " "))}</span><span class="num">${g.trades}</span><span class="num ${g.meanR >= 0 ? "up" : "down"}">${g.meanR >= 0 ? "+" : ""}${g.meanR.toFixed(2)}R</span>`).join("")}</div>`
     : `<div class="muted small">No closed paper trades yet. Once there are some, this shows whether trades the models liked did better than the ones they did not.</div>`;
   const flagged = scan ? scan.candidates.filter((c) => c.decision.status === "ready" && c.jev?.flagged).length : 0;
   const jevMode = jevDecides()
     ? "on: a stock can be Buy only after Jev has read its recent news and found no agreed takeover, share sale, earnings miss or forecast cut, or regulator problem"
     : "on in <b>shadow mode</b>: it reads the recent headlines and full articles of the top candidates and flags takeovers, share sales, misses, guidance cuts and regulator problems, but decisions do not depend on it until the paper record shows flagged stocks really do worse";
   $("layers").innerHTML = `
-    <h3 style="margin-top:0">Do Jev and Claude help?</h3>
-    <p class="small muted" style="margin-top:0">Jev is ${jevOn ? jevMode : "off"}.${tab === "dip" ? " On this tab it reads a month of news, so it sees what started each fall." : ""} Claude's news review runs only when you ask: ${deepOn ? "open any stock and press <b>Check news with Claude</b>. Its verdict is attached to the stock's paper trade, so this table can show whether its warnings pay off" : "it is off; open Settings to see what is missing"}.</p>
+    <h3 style="margin-top:0">Do Jev, Claude and Codex help?</h3>
+    <p class="small muted" style="margin-top:0">Jev is ${jevOn ? jevMode : "off"}.${tab === "dip" ? " On this tab it reads a month of news, so it sees what started each fall." : ""} A news check runs only when you ask. ${readyAis().length ? "Open any stock and press <b>Check the news</b>. The verdict is attached to the stock's paper trade, so this table can show whether the warnings pay off." : NOBODY}</p>
     ${flagged ? `<p class="small">Jev flagged the headlines of ${flagged} of today's "buy" ideas. Read them before buying.</p>` : ""}
     ${table}
     ${followUpSection()}`;
@@ -1051,10 +1251,10 @@ function renderFunnel() {
   const notes = [...state.settings.notes];
   if (scan.errors.length) notes.push(`${scan.errors.length} stock(s) skipped on data problems.`);
   if (scan.usage.jevInputTokens) notes.push(`Jev cost for this scan: about $${(scan.usage.jevInputTokens * 0.042 / 1e6).toFixed(4)}.`);
-  const reviewed = scan.candidates.filter((c) => c.deep && !earlierReview(c));
-  if (reviewed.length) notes.push(`Claude reviewed ${reviewed.length} stock(s) for this scan, on request, on your Claude plan.`);
-  const carried = scan.candidates.filter(earlierReview).length;
-  if (carried) notes.push(`${carried} stock(s) show Claude's review from an earlier scan, with its date.`);
+  const reviewed = scan.candidates.filter((c) => c.reviews.some((r) => !fromEarlier(r))).length;
+  if (reviewed) notes.push(`${reviewed} stock(s) had their news checked for this scan, because you asked.`);
+  const carried = scan.candidates.filter((c) => c.reviews.length && c.reviews.every(fromEarlier)).length;
+  if (carried) notes.push(`${carried} stock(s) show a news check from an earlier scan, with its date.`);
   notes.push("Growth filters use this fiscal year's estimates (TradingView has no 5-year estimates).");
   $("notes").innerHTML = notes.map((n) => `<li>${esc(n)}</li>`).join("");
 }
@@ -1163,7 +1363,7 @@ function newsBlock(c) {
   const jev = c.jev;
   if (!jev) {
     if (!(state.scan.jevEnabled ?? state.settings.jevEnabled)) {
-      const off = gated ? " While “Let Jev affect decisions” is on, no stock can be Buy: add a Jev key in Settings, or switch that off." : "";
+      const off = gated ? " While “Let Jev affect decisions” is on, no stock can be Buy: add a Jev key in Settings, under Advanced, or switch that off." : "";
       return `<p class="small muted">Jev is off, so the news was not checked.${off}</p>${list}`;
     }
     const e = failure("jev");
@@ -1191,53 +1391,53 @@ function newsBlock(c) {
   return `${verdict}${read}${checks}${key}${list}`;
 }
 
-function deepBlock(c) {
-  const deep = c.deep;
-  const sym = c.fundamentals.symbol;
-  if (reviewRunning(sym)) {
-    const last = state.job.kind === "deep" ? state.job.log[state.job.log.length - 1] ?? "starting" : "Part of a batch review";
-    return `<div class="claude-box"><p><b>Claude is researching ${esc(sym)}…</b></p><p class="small muted">${esc(last)}. It searches recent news, argues for and against, then decides. Usually about a minute.</p></div>`;
-  }
-  if (reviewQueued(sym)) {
-    return `<div class="claude-box"><p class="small"><b>Waiting for its turn</b> in Claude's batch review. The result appears here when it is done.</p></div>`;
-  }
-  if (!deep) {
-    const intro = state.settings.deepEnabled
-      ? "Claude searches the latest news on this company, builds the case for and against the trade, and gives a verdict. It takes about a minute and uses part of your Claude plan. If it finds a specific problem, the stock moves to Not today."
-      : "Claude's news review is off. Open Settings to see what is missing.";
-    const hint = claudeCheckHint(c);
-    return `<div class="claude-box"><p class="small">${intro}</p>${hint ? `<p class="small"><b>Worth a Claude check:</b> ${esc(hint)}</p>` : ""}${claudeButton(c, "large")}</div>`;
-  }
-  const cls = VERDICT[deep.verdict].cls;
+/** One AI's review in parts, so that two can be shown next to each other with their details folded. */
+function reviewParts(r) {
+  const { review, counts } = r;
+  const who = esc(aiTitle(aiOf(review)));
   const lookback = newsDays();
-  const earlier = earlierReview(c)
-    ? `<p class="small" style="color:var(--warn)">From an earlier scan: Claude reviewed this on ${day(deep.analyzedAt)}, and the news may have moved on since. ${reviewCounts(c)
-      ? `It still counts for ${lookback} days after the review. Press <b>Check news again</b> for a fresh one.`
-      : `Being more than ${lookback} days old, it no longer affects the decision; it is kept here for reference.`}</p>`
-    : "";
-  const breakers = deep.thesisBreakers.length ? `<h3>Get out if</h3><ul class="reasons">${deep.thesisBreakers.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
-  const unverified = deep.unverifiedCount
-    ? `<p class="small" style="color:var(--warn)">${deep.unverifiedCount} point(s) cite a page Claude's searches never returned. Treat them as unconfirmed.</p>`
-    : "";
-  const searches = deep.searchQueries.length
-    ? `<details class="fold"><summary>What Claude searched for</summary><ul class="reasons small">${deep.searchQueries.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></details>`
-    : `<p class="small" style="color:var(--warn)">Claude did not search, so nothing here is backed by current news.</p>`;
-  const strong = deep.standout && reviewCounts(c)
-    ? `<p class="strong-note">★ <b>Strong case.</b> Claude supports the trade with conviction ${deep.conviction}/5, and every point it makes checks out against a page it found, a headline or the numbers.</p>`
-    : "";
-  return `${earlier}${strong}<div class="verdict ${cls}"><b>${esc(deep.verdict.replace("_", " "))}</b> · conviction ${deep.conviction}/5 · business ${esc(deep.businessQuality)} · growth ${esc(deep.growthOutlook)} · valuation ${esc(deep.valuation)}</div>
-    <p>${esc(deep.summary)}</p>
-    ${unverified}
-    ${reviewPoints("Positives", deep.catalysts)}${reviewPoints("Risks", deep.risks)}${breakers}${reviewPoints("Coming up", deep.upcomingEvents)}
-    ${searches}
-    <div class="card-actions" style="margin-top:8px">
-      <span class="faint small">Reviewed ${new Date(deep.analyzedAt).toLocaleString()} · ${deep.webSearches} searches · ${deep.pagesFound} pages</span>
-      ${claudeButton(c)}
-    </div>
-    <div id="review-history"></div>`;
+  return {
+    earlier: fromEarlier(r)
+      ? `<p class="small" style="color:var(--warn)">From ${day(review.analyzedAt)}, so the news may have moved on. ${counts ? `It still counts for ${lookback} days after it was made.` : `It is more than ${lookback} days old and no longer counts.`}</p>`
+      : "",
+    strong: review.standout && counts
+      ? `<p class="strong-note">★ <b>Strong case.</b> ${who} supports the trade with conviction ${review.conviction}/5, and every point checks out against a page it found, a headline or the numbers.</p>`
+      : "",
+    verdict: `<div class="verdict ${VERDICT[review.verdict].cls}"><b>${esc(VERDICT[review.verdict].text)}</b> · conviction ${review.conviction}/5 · business ${esc(review.businessQuality)} · growth ${esc(review.growthOutlook)} · valuation ${esc(review.valuation)}</div>`,
+    summary: `<p>${esc(review.summary)}</p>`,
+    details: `${review.unverifiedCount ? `<p class="small" style="color:var(--warn)">${review.unverifiedCount} point(s) cite a page ${who}'s searches never returned. Treat them as unconfirmed.</p>` : ""}
+      ${reviewPoints("Positives", review.catalysts)}${reviewPoints("Risks", review.risks)}${review.thesisBreakers.length ? `<h3>Get out if</h3><ul class="reasons">${review.thesisBreakers.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${reviewPoints("Coming up", review.upcomingEvents)}
+      ${review.searchQueries.length
+        ? `<details class="fold"><summary>What ${who} searched for</summary><ul class="reasons small">${review.searchQueries.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></details>`
+        : `<p class="small" style="color:var(--warn)">${who} did not search, so nothing here is backed by current news.</p>`}
+      <p class="faint small">${who}, ${new Date(review.analyzedAt).toLocaleString()} · ${review.webSearches} searches · ${review.pagesFound} pages</p>`,
+  };
 }
 
-/** One point of a review and where it came from. A URL Claude's searches never returned is shown as text, not a link. */
+function deepBlock(c) {
+  const sym = c.fundamentals.symbol;
+  if (reviewRunning(sym)) {
+    const { kind, log, ais } = state.job;
+    const last = kind === "deep" ? log[log.length - 1] ?? "starting" : "Part of a longer round";
+    return `<div class="claude-box"><p><b>${esc(aiNames(ais))} ${ais.length > 1 ? "are" : "is"} checking the news of ${esc(sym)}…</b></p><p class="small muted">${esc(last)}. A check searches recent news, argues for and against, then decides. It usually takes a minute or two.</p></div>`;
+  }
+  if (reviewQueued(sym)) return `<div class="claude-box"><p class="small"><b>Waiting its turn.</b> The result appears here when it is done.</p></div>`;
+  const ais = readyAis();
+  if (c.reviews.length === 0) {
+    const intro = ais.length === 0
+      ? NOBODY
+      : `A news check searches the latest news on this company, builds the case for and against the trade, and gives a verdict.${ais.length > 1 ? ` ${aiNames(ais)} each do one, and you see the answers side by side.` : ""} It takes a minute or two and uses part of ${aiPlans(ais)}. If it finds a specific problem, the stock moves to Not today.`;
+    const hint = checkHint(c);
+    return `<div class="claude-box"><p class="small">${esc(intro)}</p>${hint ? `<p class="small"><b>Worth a news check:</b> ${esc(hint)}</p>` : ""}${newsButton(c, "large")}</div>`;
+  }
+  const body = c.reviews.length === 1
+    ? Object.values(reviewParts(c.reviews[0])).join("")
+    : sideBySide(c.reviews, (r) => r.verdict === "argues_against", (r) => { const p = reviewParts(r); return p.earlier + p.verdict + p.summary; })
+      + c.reviews.map((r) => fold(`checked-${aiOf(r.review)}`, `Everything ${esc(aiTitle(aiOf(r.review)))} found, with sources`, reviewParts(r).details)).join("");
+  return `${missedAnswer(sym)}${body}<div class="card-actions" style="margin-top:8px">${newsButton(c)}</div><div id="review-history"></div>`;
+}
+
+/** One point of a review and where it came from. A page its searches never returned is shown as text, not a link. */
 function reviewPoint(p) {
   const u = safeUrl(p.source);
   if (p.check === "unverified") return `<li>${esc(p.text)} <span class="small" style="color:var(--warn)">⚠ source not found in its searches${u ? ` (${esc(hostOf(u))})` : ""}</span></li>`;
@@ -1263,19 +1463,22 @@ function reviewPoints(title, items) {
   return items.length ? `<h3>${title}</h3><ul class="reasons">${items.map(reviewPoint).join("")}</ul>` : "";
 }
 
-/** Every saved review per stock, fetched once per newest review. */
+/** Which reviews the drawer shows now; a new one changes it. */
+const shownReviews = (c) => c.reviews.map((r) => `${aiOf(r.review)}${r.review.analyzedAt}`);
+
+/** Every saved review per stock, fetched again only when there is a new one. */
 const reviewHistory = new Map();
 
-/** Fills the open drawer's list of the stock's earlier Claude reviews, if it has any. */
+/** Fills the open drawer's list of the stock's earlier news checks, if it has any. */
 async function showReviewHistory(c) {
   const sym = c.fundamentals.symbol;
-  const newest = c.deep.analyzedAt;
+  const shown = shownReviews(c);
   let entry = reviewHistory.get(sym);
-  if (entry?.newest !== newest) {
+  if (entry?.shown !== shown.join()) {
     try {
       const res = await fetch(`/api/reviews?symbol=${encodeURIComponent(sym)}`, { cache: "no-store" });
       if (!res.ok) return;
-      entry = { newest, reviews: (await res.json()).reviews };
+      entry = { shown: shown.join(), reviews: (await res.json()).reviews };
       reviewHistory.set(sym, entry);
     } catch {
       return;
@@ -1283,10 +1486,10 @@ async function showReviewHistory(c) {
   }
   const el = $("review-history");
   if (!el || openSymbol !== sym) return;
-  const older = entry.reviews.filter((s) => s.review.analyzedAt !== newest);
+  const older = entry.reviews.filter((s) => !shown.includes(`${aiOf(s.review)}${s.review.analyzedAt}`));
   el.innerHTML = older.length
-    ? `<details class="fold"><summary>Earlier Claude reviews of ${esc(sym)} (${older.length})</summary>${older.map(({ review: r, strategy }) => `<details class="fold">
-        <summary>${day(r.analyzedAt)} · ${esc(VERDICT[r.verdict].text)} · conviction ${r.conviction}/5${(strategy ?? "momentum") === tab ? "" : ` · from the ${strategy === "dip" ? "Corrections" : "Momentum"} tab`}</summary>
+    ? `<details class="fold"><summary>Earlier news checks of ${esc(sym)} (${older.length})</summary>${older.map(({ review: r, strategy }) => `<details class="fold">
+        <summary>${day(r.analyzedAt)} · ${esc(aiTitle(aiOf(r)))}: ${esc(VERDICT[r.verdict].text)} · conviction ${r.conviction}/5${(strategy ?? "momentum") === tab ? "" : ` · from the ${strategy === "dip" ? "Corrections" : "Momentum"} tab`}</summary>
         <p class="small">${esc(r.summary)}</p>
         ${reviewPoints("Positives", r.catalysts)}${reviewPoints("Risks", r.risks)}
         <p class="faint small">${r.webSearches} searches · ${r.pagesFound} pages</p>
@@ -1300,10 +1503,8 @@ function openDrawer(c) {
   drawerKey = drawerStateKey(c);
   const d = c.decision, t = c.technical, s = t.snapshot, f = c.fundamentals, p = d.plan;
   const statusPill = { ready: `<span class="pill good">Buy</span>`, watch: `<span class="pill warn">Watch</span>`, avoid: `<span class="pill bad">Not today</span>` }[d.status];
-  const strongPill = c.deep?.standout && reviewCounts(c)
-    ? ` <span class="pill star" title="${STRONG_TITLE}">★ Strong case${earlierReview(c) ? ` · ${day(c.deep.analyzedAt)}` : ""}</span>`
-    : "";
-  $("drawer-title").innerHTML = `<div class="sym">${esc(f.symbol)} ${statusPill}${strongPill} ${claudeCheckChip(c)}</div><div class="company">${esc(f.name ?? "")} · ${esc(f.industry ?? "")}</div>`;
+  const strongPill = isStrong(c) ? ` <span class="pill star" title="${esc(strongTitle(c))}">★ Strong case</span>` : "";
+  $("drawer-title").innerHTML = `<div class="sym">${esc(f.symbol)} ${statusPill}${strongPill} ${checkChip(c)}</div><div class="company">${esc(f.name ?? "")} · ${esc(f.industry ?? "")}</div>`;
   const gates = c.filters.gates.map((g) => `<div class="gate"><span class="${g.passed ? "ok" : "no"}">${g.passed ? "✓" : "✗"}</span><span>${esc(g.label)}</span><span class="gd">${esc(g.detail)}</span></div>`).join("");
   const plan = p ? `<h3>The plan</h3><div class="kv num">
       <span class="k">Buy between</span><span>${usd(p.entry)} – ${usd(p.maxEntry)}</span>
@@ -1320,7 +1521,7 @@ function openDrawer(c) {
     ${plan}
     <h3>Score ${t.score.toFixed(0)} / 100</h3>${factorRows(t)}
     <h3>Rules checklist</h3>${gates}
-    <h3>Claude: business and news</h3>${deepBlock(c)}
+    <h3>News check: the business and its news</h3>${deepBlock(c)}
     <h3>Recent news, read by Jev</h3>${newsBlock(c)}
     <details class="fold"><summary>All the numbers</summary><div class="kv num small">
       <span class="k">Close</span><span>${usd(s.close)}</span>
@@ -1336,14 +1537,14 @@ function openDrawer(c) {
       <span class="k">Next earnings</span><span>${f.earningsDate ? day(f.earningsDate) : "unknown"}</span>
     </div></details>`;
   $("drawer").classList.add("open"); $("scrim").classList.add("open"); $("drawer").setAttribute("aria-hidden", "false");
-  if (c.deep) showReviewHistory(c);
+  if (c.reviews.length) showReviewHistory(c);
 }
 
 /** What the open drawer depends on; it is redrawn only when this changes, not on every poll. */
 function drawerStateKey(c) {
   const job = state.job;
   const sym = c.fundamentals.symbol;
-  return [c.decision.status, c.deep?.analyzedAt ?? "", reviewRunning(sym), reviewQueued(sym), job?.running ?? false, job?.log.length ?? 0, claudeCheckHint(c) ?? ""].join("|");
+  return [c.decision.status, ...shownReviews(c), readyAis().join(), reviewRunning(sym), reviewQueued(sym), job?.running ?? false, job?.log.length ?? 0, checkHint(c) ?? ""].join("|");
 }
 
 // ---------------------------------------------------------------- trends tab
@@ -1456,14 +1657,14 @@ function trendBuys(t) {
   const buys = t.view.companies.filter((c) => c.label === "buy");
   const ask = t.view.companies.filter((c) => c.worthAsking).slice(0, 6);
   const hint = ask.length
-    ? `<p class="small">Could become a Buy if Claude's check goes well: ${ask.map((c) => `<button class="linkish" type="button" data-trend="${esc(c.symbol)}">${esc(c.symbol)}</button>`).join(" ")}</p>`
+    ? `<p class="small">Could become a Buy if a news check goes well: ${ask.map((c) => `<button class="linkish" type="button" data-trend="${esc(c.symbol)}">${esc(c.symbol)}</button>`).join(" ")}</p>`
     : "";
   const cards = buys.map((c) => `<article class="card ready">
       <div class="card-top"><div><div class="sym">${esc(c.symbol)}</div><div class="company">${esc(c.facts.name ?? "")} · ${esc(themeName(c.theme))}</div></div><div class="score"><b class="num">${c.score.total.toFixed(0)}</b><span>of 100</span></div></div>
       ${c.plan?.shares ? `<div class="action">Up to ${c.plan.shares} share${c.plan.shares === 1 ? "" : "s"}, at ${usd(c.plan.maxEntry)} or less</div>` : `<div class="small muted">${planProblem(c.plan)}</div>`}
       <div class="small muted">Hold for months: about 3 to 12, while the rules still say Hold. Next review ${esc(c.nextReview.date)}.</div>
       <div class="chips">${c.warnings.map((w) => `<span class="chip">${esc(w)}</span>`).join("")}</div>
-      <div class="card-actions"><button class="why" type="button" data-trend="${esc(c.symbol)}">Why, and the plan</button>${trendClaudeButton(c)}</div>
+      <div class="card-actions"><button class="why" type="button" data-trend="${esc(c.symbol)}">Why, and the plan</button>${trendNewsButton(c)}</div>
     </article>`).join("");
   return `<h2>Buy</h2>${buys.length ? `<div class="cards">${cards}</div>` : `<div class="panel small muted">No company meets every condition now. That is a normal answer: the rules wait for a good company, a healthy theme and a price that has not run away, all at once.</div>`}${hint}`;
 }
@@ -1526,7 +1727,7 @@ function trendList(t) {
   const row = (c) => `<div class="row trend" role="button" tabindex="0" data-trend="${esc(c.symbol)}">
       <span class="s">${esc(c.symbol)}</span>
       <span class="r">${esc(c.facts.name ?? "")}<span class="small muted block">${trendTheme === null ? `${esc(themeName(c.theme))} · ` : ""}${esc(c.reasons[0] ?? "")}${c.reasons.length > 1 ? ` (+${c.reasons.length - 1} more)` : ""}</span></span>
-      <span class="j">${labelPill(c.label)}${c.worthAsking ? ` <span class="chip hint">Worth a Claude check</span>` : ""}</span>
+      <span class="j">${labelPill(c.label)}${c.worthAsking ? ` <span class="chip hint">Worth a news check</span>` : ""}</span>
       <span class="n num"><b>${c.score.total.toFixed(0)}</b></span>
     </div>`;
   // The best first; the rest stay folded so the sections below are within reach.
@@ -1541,13 +1742,14 @@ function trendList(t) {
 function trendSummary(t) {
   const s = t.summary;
   const running = state.job?.running && state.job.kind === "trend-summary";
-  const button = state.settings.deepEnabled
-    ? `<button class="btn secondary small" type="button" id="trend-summary" ${state.job?.running ? "disabled" : ""}>${running ? "Claude is writing…" : s ? "Write a new one" : "Write this week's summary"}</button>`
-    : `<span class="small muted">Claude is off; open Settings to see what is missing.</span>`;
+  const [writer] = readyAis();
+  const button = running || writer
+    ? `<button class="btn secondary small" type="button" id="trend-summary" ${state.job?.running ? "disabled" : ""}>${running ? "Writing…" : s ? "Write a new one" : "Write this week's summary"}</button>`
+    : `<span class="small muted">${NOBODY}</span>`;
   const body = s
     ? `<p><b>${esc(s.headline)}</b></p><p>${esc(s.summary)}</p>${reviewPoints("What changed", s.changes)}${reviewPoints("Coming up", s.watch)}
-       <p class="faint small">Written ${new Date(s.writtenAt).toLocaleString()} from the ${esc(s.asOfDate)} close · ${s.searchQueries.length} searches${s.unverifiedCount ? ` · ${s.unverifiedCount} point(s) without a confirmed source` : ""}</p>`
-    : `<p class="small muted">One page on what moved the themes this week and why, with a source for every point. Claude writes it when you ask; it uses part of your Claude plan.</p>`;
+       <p class="faint small">Written by ${esc(aiTitle(aiOf(s)))}, ${new Date(s.writtenAt).toLocaleString()} from the ${esc(s.asOfDate)} close · ${s.searchQueries.length} searches${s.unverifiedCount ? ` · ${s.unverifiedCount} point(s) without a confirmed source` : ""}</p>`
+    : `<p class="small muted">One page on what moved the themes this week and why, with a source for every point. ${writer ? `${aiTitle(writer)} writes it when you ask; it uses part of ${aiPlans([writer])}.` : ""}</p>`;
   return `<h2>Weekly summary</h2><div class="panel">${body}${button}</div>`;
 }
 
@@ -1644,13 +1846,13 @@ function trendHow(t) {
   return `<details class="fold" id="trend-how"><summary>How the labels are decided</summary><div class="panel small">
     <p style="margin-top:0">Fixed rules, the same for every company. The numbers below are a starting point set by judgement, not proven; the paper record above is what tests them.</p>
     <ul class="reasons">
-      <li><b>Buy</b>: a score of ${s.buyScore} or more, a theme that is Early or Growing, a price above its 200-day average but not more than ${s.maxAboveSma200Pct}% above it, no earnings report within ${s.minDaysToEarnings} days, no sharp drop in sales growth and no warning from Claude.</li>
+      <li><b>Buy</b>: a score of ${s.buyScore} or more, a theme that is Early or Growing, a price above its 200-day average but not more than ${s.maxAboveSma200Pct}% above it, no earnings report within ${s.minDaysToEarnings} days, no sharp drop in sales growth and no warning from a news check.</li>
       <li><b>Wait</b>: a decent company with one of those missing. It says which.</li>
       <li><b>Pass</b>: a score under ${s.passBelow}, too low to be worth waiting for.</li>
       <li><b>Hold</b>: you own it, and its price trend and sales growth are still healthy.</li>
-      <li><b>Sell</b>: you own it, and it reached your stop, closed below its 200-day average, its sales growth dropped sharply, or Claude found, on a page it read, a serious problem or that one of its “Get out if” points came true.</li>
+      <li><b>Sell</b>: you own it, and it reached your stop, closed below its 200-day average, its sales growth dropped sharply, or a news check found, on a page it read, a serious problem or that one of its “Get out if” points came true. With two AIs, a warning from either one is enough.</li>
     </ul>
-    <p>Time frame: about 3 to 12 months, looked at every ${s.reviewEveryDays} days and the day after each earnings report. Figures and prices come from TradingView. Buying by insiders and big funds is only known after a Claude review, which must name its source. Until then those points count as zero.</p>
+    <p>Time frame: about 3 to 12 months, looked at every ${s.reviewEveryDays} days and the day after each earnings report. Figures and prices come from TradingView. Buying by insiders and big funds is only known after a news check, which must name its source. Until then those points count as zero.</p>
     <p style="margin-bottom:0">This is a research tool, not financial advice. The decision and the trade are yours.</p>
   </div></details>`;
 }
@@ -1659,11 +1861,8 @@ function trendHow(t) {
 
 const trendReviewing = (symbol) => Boolean(state.job?.running && state.job.kind === "trend-review" && state.job.symbol === symbol);
 
-function trendClaudeButton(c, size = "small") {
-  const cls = `btn ${size === "small" ? "secondary small" : ""}`;
-  if (!state.settings.deepEnabled) return `<button class="${cls}" type="button" disabled title="Open Settings to see what is missing">Ask Claude</button>`;
-  if (trendReviewing(c.symbol)) return `<button class="${cls}" type="button" disabled>Claude is researching…</button>`;
-  return `<button class="${cls}" type="button" data-trend-review="${esc(c.symbol)}" ${state.job?.running ? "disabled" : ""}>${c.review ? "Ask Claude again" : size === "small" ? "Ask Claude" : `Ask Claude about ${esc(c.symbol)}`}</button>`;
+function trendNewsButton(c, size = "small") {
+  return checkButton({ attribute: "data-trend-review", symbol: c.symbol, size, checked: c.reviews.length > 0, running: trendReviewing(c.symbol) });
 }
 
 /** What each label means for the owner, in one sentence. */
@@ -1679,34 +1878,62 @@ const LABEL_SAYS = {
 const longDay = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const isoOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 
+/** A review's own short version; one made before it existed gives the first of each kind of point. */
+function shortOf(r) {
+  return r.inShort ?? { whatItDoes: null, whyYes: r.positives[0]?.text, whyNot: (r.seriousProblems[0] ?? r.risks[0])?.text, watch: r.upcoming[0]?.text };
+}
+
+/** Speaks against the company, in its verdict or by something it found. */
+const trendWarns = (r) => r.verdict === "argues_against" || r.seriousProblems.length > 0 || r.breakerChecks.some((b) => b.status === "happened");
+
 /** The whole company in a few plain lines; the rest of the panel is folded away. */
 function trendShort(c) {
-  const r = c.review, s = r?.inShort;
-  const rows = [];
-  const add = (name, value) => { if (value) rows.push(`<dt>${name}</dt><dd>${esc(value)}</dd>`); };
+  const lines = (pairs) => {
+    const rows = pairs.filter(([, value]) => value).map(([name, value]) => `<dt>${name}</dt><dd>${esc(value)}</dd>`);
+    return rows.length ? `<dl>${rows.join("")}</dl>` : "";
+  };
+  const found = (s) => [["Best reason", s.whyYes], ["Biggest worry", s.whyNot], ["Watch next", s.watch]];
   // The reasons of a Buy and a Hold only repeat the sentence above them.
-  if (c.label !== "buy" && c.label !== "hold") add(c.label === "sell" ? "Why" : "What is missing", c.reasons.join(". ").replace(/\.?$/, "."));
-  if (s) {
-    add("What it does", s.whatItDoes); add("Best reason", s.whyYes); add("Biggest worry", s.whyNot); add("Watch next", s.watch);
-  } else if (r) {
-    add("Best reason", r.positives[0]?.text); add("Biggest worry", (r.seriousProblems[0] ?? r.risks[0])?.text); add("Watch next", r.upcoming[0]?.text);
-  } else {
-    // Nobody read its news: the strongest and the weakest part of the score are all there is. Claude's own parts are not its weakness.
+  const why = c.label === "buy" || c.label === "hold" ? [] : [[c.label === "sell" ? "Why" : "What is missing", c.reasons.join(". ").replace(/\.?$/, ".")]];
+  const reviews = c.reviews.map((x) => x.review);
+  let body;
+  if (reviews.length === 0) {
+    // Nobody read its news: the strongest and the weakest part of the score are all there is. What only a news check can tell is not its weakness.
     const parts = c.score.parts.filter((x) => x.id !== "insiders" && x.max > 0).sort((a, b) => b.points / b.max - a.points / a.max);
     const first = (part) => part.detail.split("; ")[0];
-    add("Strongest point", first(parts[0])); add("Weakest point", first(parts.at(-1)));
+    body = lines([...why, ["Strongest point", first(parts[0])], ["Weakest point", first(parts.at(-1))]]);
+  } else {
+    const does = ["What it does", reviews.map((r) => shortOf(r).whatItDoes).find(Boolean)];
+    body = reviews.length === 1
+      ? lines([...why, does, ...found(shortOf(reviews[0]))])
+      : lines([...why, does]) + sideBySide(c.reviews, trendWarns, ({ review: r }) => `<div class="verdict ${REVIEW_VERDICT[r.verdict].cls}"><b>${REVIEW_VERDICT[r.verdict].text}</b></div>${lines(found(shortOf(r)))}`);
   }
-  return `<div class="short"><p class="say">${LABEL_SAYS[c.label]}</p>${rows.length ? `<dl>${rows.join("")}</dl>` : ""}
-    ${r && !s ? `<p class="small muted" style="margin:12px 0 0">This review was made before the short version existed. Ask Claude again for simpler sentences.</p>` : ""}
+  return `<div class="short"><p class="say">${LABEL_SAYS[c.label]}</p>${body}
+    ${reviews.length && reviews.every((r) => !r.inShort) ? `<p class="small muted" style="margin:12px 0 0">This news check was made before the short version existed. Check the news again for simpler sentences.</p>` : ""}
     ${c.warnings.map((w) => `<p class="small" style="color:var(--warn);margin:10px 0 0">${esc(w)}</p>`).join("")}</div>`;
 }
 
 const POINT_NOW = { happened: { cls: "no", text: "It happened" }, not_happened: { cls: "ok", text: "Not so far" }, cannot_tell: { cls: "idle", text: "Too early to tell" } };
 
-/** Who follows what: the rules at every scan, Claude only when asked. */
+/** The more worrying first. */
+const POINT_ORDER = ["happened", "cannot_tell", "not_happened"];
+
+/** One reason to get out, and what the AIs that looked for it found. */
+function trendPoint(text, reviews) {
+  const checks = reviews.flatMap((r) => r.breakerChecks.filter((b) => b.text === text).map((b) => ({ ...b, who: aiTitle(aiOf(r)) })))
+    .sort((a, b) => POINT_ORDER.indexOf(a.status) - POINT_ORDER.indexOf(b.status));
+  const [first] = checks;
+  // Words, not a tick: a tick next to "sales fall" would read as if they had fallen.
+  const now = first ? POINT_NOW[first.status] : { cls: "idle", text: "Checked next time" };
+  const differ = checks.some((b) => b.status !== first.status);
+  const notes = differ ? checks.map((b) => `${b.who}: ${POINT_NOW[b.status].text.toLowerCase()}. ${b.note.text}`) : first?.note.text ? [first.note.text] : [];
+  return `<div class="point"><b class="${now.cls}">${now.text}:</b> ${esc(text)}${notes.map((n) => `<span class="small muted block">${esc(n)}</span>`).join("")}</div>`;
+}
+
+/** Who follows what: the rules at every scan, the news only when asked. */
 function trendWatch(c) {
   if (c.label === "pass" && !c.owned) return "";
-  const f = c.facts, p = c.price, r = c.review;
+  const f = c.facts, p = c.price, reviews = c.reviews.map((x) => x.review);
   const row = (cls, mark, title, detail) => `<div class="watch-row"><span class="${cls}">${mark}</span><span>${title}<span class="small muted block">${detail}</span></span></div>`;
   const above = p?.aboveSma200Pct ?? null;
   const mine = trends.portfolio.open.find((x) => x.symbol === c.symbol);
@@ -1717,22 +1944,18 @@ function trendWatch(c) {
     growth === null ? row("idle", "○", "Sales growth", "Unknown") : row(dropped?.passed === false ? "no" : "ok", dropped?.passed === false ? "✗" : "✓", "Sales growth", `${pct(growth, 0, true)} in the last quarter against a year before`),
     ...(mine ? [row(c.label === "sell" && c.reasons.some((x) => x.includes("your stop")) ? "no" : "ok", c.label === "sell" && c.reasons.some((x) => x.includes("your stop")) ? "✗" : "✓", "Your stop", `${usd(mine.stop)}; the last close was ${usd(p?.close)}`)] : []),
   ].join("");
-  const checks = new Map((r?.breakerChecks ?? []).map((b) => [b.text, b]));
   // One that came true stays in sight, also when the newest list no longer names it.
-  const points = r ? [...new Set([...r.breakerChecks.filter((b) => b.status === "happened").map((b) => b.text), ...r.breakers])] : [];
-  const asked = points.map((text) => {
-    // Words, not a tick: a tick next to "sales fall" would read as if they had fallen.
-    const b = checks.get(text), now = b ? POINT_NOW[b.status] : { cls: "idle", text: "Checked next time" };
-    return `<div class="point"><b class="${now.cls}">${now.text}:</b> ${esc(text)}${b?.note.text ? `<span class="small muted block">${esc(b.note.text)}</span>` : ""}</div>`;
-  }).join("");
-  const days = trends.settings.reviewCountsDays * 86400000;
-  const due = r ? [{ at: r.analyzedAt + days, why: `this look stops counting after ${trends.settings.reviewCountsDays} days` }, ...(f.earningsDate && f.earningsDate > Date.now() ? [{ at: f.earningsDate + 86400000, why: "its next results are out then" }] : [])].sort((a, b) => a.at - b.at)[0] : null;
+  const points = [...new Set([...reviews.flatMap((r) => r.breakerChecks.filter((b) => b.status === "happened").map((b) => b.text)), ...reviews.flatMap((r) => r.breakers)])];
+  const asked = points.map((text) => trendPoint(text, reviews)).join("");
+  const days = trends.settings.reviewCountsDays * DAY_MS;
+  const counting = c.reviews.filter((x) => x.counts).map((x) => x.review.analyzedAt);
+  const due = counting.length ? [{ at: Math.min(...counting) + days, why: `a news check stops counting after ${trends.settings.reviewCountsDays} days` }, ...(f.earningsDate && f.earningsDate > Date.now() ? [{ at: f.earningsDate + DAY_MS, why: "its next results are out then" }] : [])].sort((a, b) => a.at - b.at)[0] : null;
   const again = c.askAgain
-    ? `<p style="color:var(--warn)"><b>Time to ask Claude${r ? " again" : ""}:</b> ${esc(c.askAgain)}.</p>`
-    : due ? `<p class="small muted">Ask Claude again on <b>${longDay(isoOf(due.at))}</b>: ${due.why}.</p>` : "";
+    ? `<p style="color:var(--warn)"><b>Time to check the news${reviews.length ? " again" : ""}:</b> ${esc(c.askAgain)}.</p>`
+    : due ? `<p class="small muted">Check the news again on <b>${longDay(isoOf(due.at))}</b>: ${due.why}.</p>` : "";
   return `<h3>The tool follows this for you</h3>${auto}<p class="small muted" style="margin:6px 0 0">Checked at every scan. If one turns bad, ${c.owned ? "the label changes to Sell" : "it is no longer a Buy"}.</p>
-    <h3>Only checked when you ask Claude</h3>${asked ? `<p class="small muted" style="margin:0">Good reasons to get out. If one happens and Claude finds the proof, ${c.owned ? "the label changes to Sell" : "it is no longer a Buy, or it becomes a Sell if you own it"}.</p>${asked}` : `<p class="small muted" style="margin:0 0 10px">Its news, insiders, and reasons to get out. ${r ? "The last review named none." : "Nobody has read them yet."}</p>`}
-    ${again}${trendReviewing(c.symbol) || !r ? trendReviewBlock(c) : trendClaudeButton(c)}`;
+    <h3>Only checked when you ask for a news check</h3>${asked ? `<p class="small muted" style="margin:0">Good reasons to get out. If one happens and a news check finds the proof, ${c.owned ? "the label changes to Sell" : "it is no longer a Buy, or it becomes a Sell if you own it"}.</p>${asked}` : `<p class="small muted" style="margin:0 0 10px">Its news, insiders, and reasons to get out. ${reviews.length ? "The last news check named none." : "Nobody has read them yet."}</p>`}
+    ${again}${trendCheckBox(c)}`;
 }
 
 const LINK_ROWS = { customers: "Buys from it", suppliers: "Sells to it", depends_on: "Depends on", competitors: "Competes with it", scarce: "Scarce thing it needs" };
@@ -1741,13 +1964,13 @@ const LINK_ROWS = { customers: "Buys from it", suppliers: "Sells to it", depends
 function trendConnections(c) {
   const m = trends.connections[c.symbol];
   const world = (trends.world ?? []).flatMap((l) => l.effects.filter((e) => e.followed.includes(c.symbol)).map((e) => `<p class="small" style="margin:8px 0 0"><b>From the world rules:</b> ${esc(l.name)} ${worldMoved(l)}. That usually ${e.effect} ${esc(e.group)}.</p>`)).join("");
-  if (!m && !world && c.label === "pass" && !c.review) return "";
+  if (!m && !world && c.label === "pass" && !c.reviews.length) return "";
   const named = (l) => (l.followed ? `<button class="linkish" type="button" data-trend="${esc(l.followed)}">${esc(l.name)}</button> ${labelPill(trendCompany(l.followed)?.label ?? "unknown")}` : esc(l.name));
   const body = !m
-    ? `<p class="small muted" style="margin:0">Who buys from it, sells to it and competes with it. Claude looks this up when you ask about ${esc(c.symbol)}.</p>`
+    ? `<p class="small muted" style="margin:0">Who buys from it, sells to it and competes with it. This is looked up with the first news check of ${esc(c.symbol)}.</p>`
     : `${m.inShort ? `<p style="margin:0 0 10px">${esc(m.inShort)}</p>` : ""}<dl class="links">${Object.entries(LINK_ROWS).map(([k, name]) => `<dt>${name}</dt><dd>${m.links[k].length ? m.links[k].map(named).join(", ") : `<span class="faint">${k === "depends_on" ? "no single one found" : "no source found"}</span>`}</dd>`).join("")}</dl>
       <details class="fold" data-fold="links"><summary>Why each one matters, with sources</summary>${Object.entries(LINK_ROWS).map(([k, name]) => reviewPoints(name, m.links[k].map((l) => ({ ...l, text: `${l.name}: ${l.text}` })))).join("")}
-      <p class="faint small">Looked up ${new Date(m.foundAt).toLocaleDateString()} · ${m.searchQueries.length} searches · looked up again after ${trends.settings.connections.refreshEveryDays} days${m.leftOut ? ` · ${m.leftOut} left out, because their page could not be confirmed` : ""}</p></details>`;
+      <p class="faint small">Looked up by ${esc(aiTitle(aiOf(m)))}, ${new Date(m.foundAt).toLocaleDateString()} · ${m.searchQueries.length} searches · looked up again after ${trends.settings.connections.refreshEveryDays} days${m.leftOut ? ` · ${m.leftOut} left out, because their page could not be confirmed` : ""}</p></details>`;
   return `<h3>What it is connected to</h3>${body}${world}`;
 }
 
@@ -1770,28 +1993,37 @@ const fold = (id, title, body) => (body ? `<details class="fold" data-fold="${id
 const REVIEW_VERDICT = { favours_it: { cls: "good", text: "favours it" }, neutral: { cls: "warn", text: "neutral" }, argues_against: { cls: "bad", text: "argues against it" } };
 const INSIDERS = { net_buying: "buying", mixed_or_routine: "mixed or routine", heavy_selling: "selling heavily", not_found: "no source found" };
 
-function trendReviewBlock(c) {
-  if (trendReviewing(c.symbol)) return `<div class="claude-box"><p><b>Claude is researching ${esc(c.symbol)}…</b></p><p class="small muted">${esc(state.job.log.at(-1) ?? "starting")}. It searches the news of the last months, looks for insider and fund trades, and argues for and against. This takes a minute or two.</p></div>`;
-  const usage = state.settings.claudeUsage;
-  const plan = usage?.fiveHourPct == null ? "" : ` When Claude last ran, ${usage.fiveHourPct.toFixed(0)}% of your plan's 5-hour limit was used.`;
-  const r = c.review;
-  if (!r) {
-    return `<div class="claude-box"><p class="small">${state.settings.deepEnabled ? `Claude reads the recent news, looks up insider and fund trades, and argues for and against. It can add up to ${c.score.claudeCanAdd.toFixed(0)} points that figures cannot show, or take a Buy away. It runs on your Claude plan.${plan}` : "Claude is off. Open Settings to see what is missing."}</p>${trendClaudeButton(c, "large")}</div>`;
+/** What a news check is before there is one, how it is going while it runs, and the button to ask again after it. */
+function trendCheckBox(c) {
+  if (trendReviewing(c.symbol)) {
+    const { ais, log } = state.job;
+    return `<div class="claude-box"><p><b>${esc(aiNames(ais))} ${ais.length > 1 ? "are" : "is"} checking the news of ${esc(c.symbol)}…</b></p><p class="small muted">${esc(log.at(-1) ?? "starting")}. A check searches the news of the last months, looks for insider and fund trades, and argues for and against. It takes a few minutes.</p></div>`;
   }
-  const v = REVIEW_VERDICT[r.verdict];
-  const old = c.reviewCounts ? "" : `<p class="small" style="color:var(--warn)">This review is more than ${trends.settings.reviewCountsDays} days old, so it no longer affects the score or the label.</p>`;
-  return `${old}<div class="verdict ${v.cls}"><b>Claude ${v.text}</b> · growth ${esc(r.outlook.replace("_", " "))} · insiders and funds: ${INSIDERS[r.insiders]}</div>
+  if (c.reviews.length) return missedAnswer(c.symbol) + trendNewsButton(c);
+  const ais = readyAis();
+  const used = ais.includes("claude") ? state.settings.claudeUsage?.fiveHourPct ?? null : null;
+  const intro = ais.length === 0
+    ? NOBODY
+    : `A news check reads the recent news, looks up insider and fund trades, and argues for and against.${ais.length > 1 ? ` ${aiNames(ais)} each do one, and you see the answers side by side.` : ""} It can add up to ${c.score.aiCanAdd.toFixed(0)} points that figures cannot show, or take a Buy away. It uses part of ${aiPlans(ais)}.${used === null ? "" : ` When Claude last ran, ${used.toFixed(0)}% of its 5-hour limit was used.`}`;
+  return `<div class="claude-box"><p class="small">${esc(intro)}</p>${trendNewsButton(c, "large")}</div>`;
+}
+
+/** Everything one AI found about a company. */
+function trendReviewBlock({ review: r, counts }) {
+  const v = REVIEW_VERDICT[r.verdict], who = esc(aiTitle(aiOf(r)));
+  const old = counts ? "" : `<p class="small" style="color:var(--warn)">This news check is more than ${trends.settings.reviewCountsDays} days old, so it no longer affects the score or the label.</p>`;
+  return `${old}<div class="verdict ${v.cls}"><b>${who} ${v.text}</b> · growth ${esc(r.outlook.replace("_", " "))} · insiders and funds: ${INSIDERS[r.insiders]}</div>
     <p>${esc(r.summary)}</p>
-    ${r.unverifiedCount ? `<p class="small" style="color:var(--warn)">${r.unverifiedCount} point(s) name a page Claude's searches never returned. They do not count.</p>` : ""}
+    ${r.unverifiedCount ? `<p class="small" style="color:var(--warn)">${r.unverifiedCount} point(s) name a page ${who}'s searches never returned. They do not count.</p>` : ""}
     ${reviewPoints("Serious problems", r.seriousProblems)}${reviewPoints("Insiders and funds", r.insiderNote ? [r.insiderNote] : [])}${reviewPoints("For it", r.positives)}${reviewPoints("Against it", r.risks)}
     ${reviewPoints("Earlier reasons to get out, checked", r.breakerChecks.map((b) => ({ ...b.note, text: `${b.text}: ${POINT_NOW[b.status].text.toLowerCase()}. ${b.note.text}` })))}${reviewPoints("Coming up", r.upcoming)}
-    <p class="faint small">Reviewed ${new Date(r.analyzedAt).toLocaleString()} · ${r.searchQueries.length} searches · ${r.pagesFound} pages</p>`;
+    <p class="faint small">${new Date(r.analyzedAt).toLocaleString()} · ${r.searchQueries.length} searches · ${r.pagesFound} pages</p>`;
 }
 
 /** Dollars in millions or billions. */
 const big = (x) => (x === null ? "–" : Math.abs(x) >= 1e9 ? `${usd(x / 1e9, 1)}B` : `${usd(x / 1e6, 0)}M`);
 
-const trendDrawerKey = (c) => [c.label, c.score.total, c.review?.analyzedAt ?? "", c.owned, trends.scan.generatedAt, state.job?.running ?? false, trendReviewing(c.symbol) ? state.job.log.length : 0].join("|");
+const trendDrawerKey = (c) => [c.label, c.score.total, ...c.reviews.map((x) => `${aiOf(x.review)}${x.review.analyzedAt}`), readyAis().join(), c.owned, trends.scan.generatedAt, state.job?.running ?? false, trendReviewing(c.symbol) ? state.job.log.length : 0].join("|");
 
 function openTrendDrawer(c) {
   // Redrawing the same company while it is being read keeps the parts the owner opened.
@@ -1825,13 +2057,13 @@ function openTrendDrawer(c) {
     ${trendShort(c)}
     ${trendYourPart(c)}${c.owned ? "" : `<button class="btn secondary small" type="button" data-trend-buy="${esc(c.symbol)}">I bought it</button>`}
     ${ownBlock}
-    ${trendWatch(c) || `<h3>Its news</h3>${c.review && !trendReviewing(c.symbol) ? trendClaudeButton(c) : trendReviewBlock(c)}`}
+    ${trendWatch(c) || `<h3>Its news</h3>${trendCheckBox(c)}`}
     ${trendConnections(c)}
     <h3>More, if you want it</h3>
     ${fold("plan", c.label === "buy" ? "How much to buy, and where to stop" : "The plan if it became a Buy at this price", planBlock)}
     ${fold("score", `Why it scores ${c.score.total.toFixed(0)} out of 100`, `${c.score.unchecked >= 0.5 ? `<p class="small muted" style="margin-top:0">${c.score.unchecked.toFixed(0)} points could not be checked and count as zero.</p>` : ""}${parts}`)}
     ${fold("conditions", `What a Buy needs (${c.conditions.filter((x) => x.passed).length} of ${c.conditions.length} met)`, conditions)}
-    ${c.review && !trendReviewing(c.symbol) ? fold("review", "Everything Claude found, with sources", trendReviewBlock(c)) : ""}
+    ${c.reviews.map((x) => fold(`checked-${aiOf(x.review)}`, `Everything ${esc(aiTitle(aiOf(x.review)))} found, with sources`, trendReviewBlock(x))).join("")}
     <details class="fold" data-fold="numbers"><summary>All the numbers</summary><p class="small muted" style="margin-top:0">Checked again on ${longDay(c.nextReview.date)}, ${esc(c.nextReview.why)}.${trends.since[c.symbol] ? ` ${TREND_LABELS[c.label].text} since ${longDay(trends.since[c.symbol])}.` : ""}</p><div class="kv num small">
       <span class="k">Company value</span><span>${big(f.marketCap)}</span>
       <span class="k">Sales, last 12 months</span><span>${big(f.revenueTtm)}</span>
@@ -1911,9 +2143,17 @@ function settingInput(f) {
   const id = `set-${f.path.replaceAll(".", "-")}`;
   if (f.kind === "boolean") return `<input id="${id}" data-path="${esc(f.path)}" type="checkbox" ${f.value ? "checked" : ""}>`;
   if (f.kind === "choice") {
-    return `<select id="${id}" data-path="${esc(f.path)}">${f.choices.map((c) => `<option ${c === f.value ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`;
+    return `<select id="${id}" data-path="${esc(f.path)}">${f.choices.map((c) => `<option value="${esc(c)}" ${c === f.value ? "selected" : ""}>${esc(f.choiceNames?.[c] ?? c)}</option>`).join("")}</select>`;
   }
   return `<input id="${id}" data-path="${esc(f.path)}" type="number" inputmode="decimal" value="${esc(f.value)}" min="${f.min ?? ""}" max="${f.max ?? ""}" step="${f.step ?? "any"}">`;
+}
+
+function settingRow(f) {
+  return `<div class="setting" data-row="${esc(f.path)}">
+        <label class="name" for="set-${f.path.replaceAll(".", "-")}">${esc(f.label)}${f.unit ? `<span class="unit">${esc(f.unit)}</span>` : ""}</label>
+        ${settingInput(f)}
+        <span class="help">${esc(f.help)}${f.path.endsWith(".leverage") ? ` <b data-buying-power="${esc(f.path.split(".")[0])}"></b>` : ""}</span>
+      </div>`;
 }
 
 function readInput(el) {
@@ -1935,15 +2175,131 @@ function keyRow(k) {
   </div>`;
 }
 
-/** Claude runs on the owner's plan through Claude Code, so there is no key to paste. */
-function claudeRow() {
-  const { installed } = settingsData.claude;
-  return `<div class="key-row">
-    <div><b>Claude plan</b> <span class="pill ${installed ? "good" : "neutral"}">${installed ? "Claude Code found" : "Claude Code not found"}</span></div>
-    <div class="small muted">Reviews and summaries run through Claude Code on this computer, signed in with your own Claude plan. No API key is used, and an Anthropic key set on this computer is ignored. They count towards your plan's normal limits.${installed ? "" : " Install Claude Code from claude.com/claude-code, start it once and sign in with your Claude account, then restart this app."}</div>
-    ${installed ? `<div class="line"><button class="btn secondary small" type="button" data-test-key="claude">Check sign-in</button></div>` : ""}
-    <div class="small" data-key-status="claude"></div>
-  </div>`;
+// ---------------------------------------------------------------- signing in to Claude and Codex, in the top bar
+
+const LOGINS = {
+  claude: {
+    settings: "Claude",
+    title: "Claude", plan: "Claude", company: "Anthropic", get: "https://claude.com/claude-code", command: "claude auth login",
+    change: "“Use another account” opens the login page. You stay signed in until the new login is finished.",
+  },
+  codex: {
+    settings: "Codex",
+    title: "Codex", plan: "ChatGPT", company: "OpenAI", get: "https://developers.openai.com/codex", command: "codex login",
+    change: "“Use another account” signs Codex out on this computer at once, then opens the login page.",
+  },
+};
+const LOGIN_POLL_MS = 1500;
+/** What each one last said; "checking" until it answered. */
+const loginState = { claude: { state: "checking", message: "Checking…" }, codex: { state: "checking", message: "Checking…" } };
+
+function buildLogins() {
+  $("logins").innerHTML = Object.keys(LOGINS).map((name) => `<div class="login" data-ai="${name}">
+      <button id="login-${name}" class="btn secondary" type="button" aria-expanded="false" aria-controls="login-panel-${name}"></button>
+      <div class="login-panel" id="login-panel-${name}" hidden><p class="login-status" role="status"></p><div class="login-settings"></div><div class="login-more"></div></div>
+    </div>`).join("");
+}
+
+function renderLogin(name) {
+  const ai = LOGINS[name], { state, message } = loginState[name];
+  const box = document.querySelector(`.login[data-ai="${name}"]`);
+  // Drawn only when something changed, so a look every second does not take a button from under a press.
+  const drawn = JSON.stringify(loginState[name]);
+  if (box.dataset.drawn === drawn) return;
+  box.dataset.drawn = drawn;
+  box.dataset.state = state;
+  const label = { out: `Log in to ${ai.title}`, waiting: `${ai.title}: logging in…`, missing: `${ai.title}: not installed` }[state] ?? ai.title;
+  const unseen = { in: ": signed in", checking: ": checking", error: ": not connected" }[state] ?? "";
+  $(`login-${name}`).innerHTML = `<span class="login-dot" aria-hidden="true"></span><span>${esc(label)}<span class="unseen">${unseen}</span></span>`;
+  box.querySelector(".login-status").textContent = message;
+  const button = (step, text, main = false) => `<button class="btn ${main ? "" : "secondary "}small" type="button" data-login-step="${step}">${esc(text)}</button>`;
+  const more = {
+    in: [ai.change, button("start", "Use another account") + button("status", "Check again")],
+    out: [`${ai.company}'s own login page opens in your browser. Your password never goes through this app.`, button("start", `Log in to ${ai.title}`, true) + button("status", "Check again")],
+    waiting: [`The dot turns green by itself when you are done. No page opened? Cancel, open a terminal and type: ${ai.command}`, button("cancel", "Cancel")],
+    missing: [`${ai.title} needs ${ai.company}'s free program on this computer, once.`, `<a class="btn small" href="${esc(ai.get)}" target="_blank" rel="noopener noreferrer">Get it from ${esc(ai.company)}</a>${button("status", "Check again")}`],
+    error: ["", button("status", "Check again")],
+    checking: ["", ""],
+  }[state];
+  box.querySelector(".login-more").innerHTML = `${more[0] ? `<p class="small muted">${esc(more[0])}</p>` : ""}<div class="login-actions">${more[1]}</div>`;
+}
+
+/** Asks for one's state and shows it. The buttons on the page say who a news check would ask, so they follow. */
+async function loginStep(name, step) {
+  const ready = () => (state ? readyAis().join() : "");
+  const before = ready();
+  loginState[name] = await askLogin(name, step);
+  renderLogin(name);
+  if (ready() !== before) render();
+}
+
+/** Asks for one's state, opens its login page ("start") or stops waiting ("cancel"). It asks the AI nothing, so it uses none of the plan. */
+async function askLogin(name, step) {
+  try {
+    const res = await fetch(`/api/login/${step}`, { method: "POST", headers: { "x-advisor-action": "1", "content-type": "application/json" }, body: JSON.stringify({ name }) });
+    const data = await res.json().catch(() => ({}));
+    return res.ok ? data : { state: "error", message: data.error ?? `Failed (${res.status})` };
+  } catch {
+    return { state: "error", message: "The dashboard does not answer. Is it still running?" };
+  }
+}
+
+/** Looks again while a login page is open, so the dot turns green by itself. One round at a time for each. */
+const loginPolls = {};
+async function followLogin(name, step) {
+  clearTimeout(loginPolls[name]);
+  await loginStep(name, step);
+  clearTimeout(loginPolls[name]);
+  if (loginState[name].state === "waiting") loginPolls[name] = setTimeout(() => followLogin(name, "status"), LOGIN_POLL_MS);
+}
+
+/** An AI's own settings, in its panel. They are read each time it opens; the panel shows them only while it is signed in. */
+async function loadAiSettings(name) {
+  const { settings, title, plan } = LOGINS[name];
+  const box = document.querySelector(`.login[data-ai="${name}"] .login-settings`);
+  try {
+    const res = await fetch("/api/settings", { cache: "no-store" });
+    if (!res.ok) throw new Error();
+    const fields = (await res.json()).fields.filter((f) => f.section === settings);
+    box.innerHTML = `<p class="small muted">${esc(title)} checks the news of a stock when you press the button, on your ${esc(plan)} plan. For stocks only: the crypto strategies do not use it.</p>
+      ${fields.filter((f) => f.basic).map(settingRow).join("")}
+      <details class="fold"><summary>Advanced</summary><p class="small muted">You can leave these alone.</p>${fields.filter((f) => !f.basic).map(settingRow).join("")}</details>
+      <p class="login-say small" role="status">Each change is saved at once and counts from the next check.</p>`;
+  } catch {
+    box.innerHTML = `<p class="small muted">Its settings could not be read. Close this and open it again.</p>`;
+  }
+}
+
+/** Saves the one setting that was changed in an AI's panel. The fields are not drawn again, so the next one can be changed right away. */
+async function saveAiSetting(el) {
+  const say = el.closest(".login-settings").querySelector(".login-say");
+  const show = (text, ok) => { say.style.color = ok ? "var(--good)" : "var(--bad)"; say.textContent = text; };
+  const value = readInput(el);
+  if (typeof value === "number" && !Number.isFinite(value)) { show("Not saved: this field needs a number.", false); return; }
+  const { error } = await postSettings({ values: { [el.dataset.path]: value } });
+  show(error ? `Not saved: ${error}` : "Saved. It counts from the next check.", !error);
+  if (!error) await load();
+}
+
+/** Opens one panel, or none. */
+function showLoginPanel(open) {
+  if (open !== null) loadAiSettings(open);
+  for (const name of Object.keys(LOGINS)) {
+    $(`login-panel-${name}`).hidden = name !== open;
+    $(`login-${name}`).setAttribute("aria-expanded", String(name === open));
+  }
+}
+
+function loginClick(e) {
+  const name = e.target.closest(".login")?.dataset.ai;
+  if (!name) { showLoginPanel(null); return; }
+  const step = e.target.closest("[data-login-step]")?.dataset.loginStep;
+  if (step) { followLogin(name, step); return; }
+  if (!e.target.closest(`#login-${name}`)) return;
+  // Signed out, the button itself logs in: one press, no menu first.
+  const login = loginState[name].state === "out" && $(`login-panel-${name}`).hidden;
+  showLoginPanel($(`login-panel-${name}`).hidden ? name : null);
+  if (login) followLogin(name, "start");
 }
 
 // ---------------------------------------------------------------- gold mines tab
@@ -2024,7 +2380,7 @@ function goldList(g) {
   const status = new Map([...(g.paper?.orders ?? []).filter((o) => o.side === "buy").map((o) => [o.symbol, "Buys next"]), ...(g.paper?.open ?? []).map((x) => [x.symbol, "Held"])]);
   const row = (c) => {
     const f = c.facts, tag = status.get(f.symbol);
-    return `<tr><td><b>${esc(f.symbol)}</b>${tag ? ` <span class="pill good">${tag}</span>` : ""}<span class="small muted block">${esc(f.name ?? "")}</span></td>
+    return `<tr data-gold="${esc(f.symbol)}"><td><b>${esc(f.symbol)}</b>${tag ? ` <span class="pill good">${tag}</span>` : ""}<span class="small muted block">${esc(f.name ?? "")}</span></td>
       <td class="small">${esc(f.industry)}${c.theme ? `<span class="block muted">Theme: ${esc(c.theme)}</span>` : ""}</td>
       <td class="num">$${(f.marketCap / 1e9).toFixed(1)}B</td><td class="num">${f.salesGrowthQuarterPct >= 1000 ? "over 1,000%" : pct(f.salesGrowthQuarterPct, 0, true)}</td><td class="num">${pct(c.cashYieldPct)}</td><td class="num">${pct(c.profitOnAssetsPct, 0)}</td><td class="num">${c.excessYearPct >= 0 ? "+" : "−"}${Math.abs(c.excessYearPct).toFixed(0)}</td><td class="num"><b>${c.score.toFixed(0)}</b></td></tr>`;
   };
@@ -2046,25 +2402,28 @@ function goldHow(g) {
   </div></details>`;
 }
 
+/** The two numbers an owner fills in for each account, the open tab's own first. */
+const MONEY = { trends: ["Trends", "Trends"], momentum: ["Account", "Momentum"], dip: ["Corrections account", "Corrections"] };
+
 function renderSettings(message = "", isError = false) {
-  // The open tab's own account comes first, so nobody fills in another tab's by mistake.
-  const own = { trends: ["Trends"], gold: ["Gold mines"], dip: ["Corrections account", "Corrections"], momentum: [] }[tab];
-  const all = ["Account", "Trade plan", "Screen", "Corrections", "Corrections account", "Trends", "Gold mines", "AI", "MetaTrader 5", "Costs"];
-  const sections = [...own, ...all.filter((s) => !own.includes(s))];
-  const titles = { Account: "Momentum account", Trends: "Trends account and rules" };
-  const bySection = (s) => settingsData.fields.filter((f) => f.section === s);
+  // The open tab's own part comes first, so nobody fills in another tab's by mistake.
+  const own = { trends: ["Trends"], gold: ["Gold mines"], crypto: ["Crypto"], dip: ["Corrections account", "Corrections"], momentum: [] }[tab];
+  const all = ["Account", "Trade plan", "Screen", "Corrections", "Corrections account", "Trends", "Gold mines", "Crypto", "AI", "MetaTrader 5", "Costs"];
+  const titles = { Account: "Momentum account", Trends: "Trends account and rules", AI: "News checks with Jev" };
+  const part = (section, basic) => settingsData.fields.filter((f) => f.section === section && Boolean(f.basic) === basic).map(settingRow).join("");
+  const accounts = [MONEY[tab], ...Object.values(MONEY)].filter((a, i, list) => a && list.indexOf(a) === i);
+  const opened = $("settings-advanced")?.open ? " open" : "";
   $("drawer-title").innerHTML = `<div class="sym">Settings</div><div class="company">Changes apply to the next scan</div>`;
   $("drawer-body").innerHTML = `
-    ${sections.map((s) => `<h3>${esc(titles[s] ?? s)}</h3>${bySection(s).map((f) => `<div class="setting" data-row="${esc(f.path)}">
-        <span class="name">${esc(f.label)}${f.unit ? `<span class="unit">${esc(f.unit)}</span>` : ""}</span>
-        ${settingInput(f)}
-        <span class="help">${esc(f.help)}${f.path.endsWith(".leverage") ? ` <b data-buying-power="${esc(f.path.split(".")[0])}"></b>` : ""}</span>
-      </div>`).join("")}`).join("")}
-    <h3>Claude</h3>
-    ${claudeRow()}
-    <h3>API keys</h3>
-    <p class="small muted" style="margin:0 0 4px">Keys are stored only in the .env file on this computer and are never shown in full again. They take effect immediately.</p>
-    ${settingsData.keys.map(keyRow).join("")}
+    <p class="small muted">Fill in these two numbers for each Stocks tab you use. The rest already has standard values.${tab === "crypto" ? " Crypto needs no amount: it only gives signals." : ""}</p>
+    ${accounts.map(([section, name]) => `<h3>Your money for ${name}</h3>${part(section, true)}`).join("")}
+    <details class="fold" id="settings-advanced"${opened}><summary>Advanced, for your trader</summary>
+      <p class="small muted" style="margin:0">You can leave all of this alone.</p>
+      ${[...own, ...all.filter((s) => !own.includes(s))].map((s) => `<h3>${esc(titles[s] ?? s)}</h3>${part(s, false)}`).join("")}
+      <h3>API keys</h3>
+      <p class="small muted" style="margin:0 0 4px">Keys are stored only in the .env file on this computer and are never shown in full again. They take effect immediately.</p>
+      ${settingsData.keys.map(keyRow).join("")}
+    </details>
     <div class="settings-actions">
       <button class="btn" type="button" id="save-settings">Save settings</button>
       <span class="small" id="settings-message" style="color:${isError ? "var(--bad)" : "var(--good)"}">${esc(message)}</span>
@@ -2093,6 +2452,7 @@ function changedValues() {
 }
 
 async function openSettings() {
+  openCoin = null;
   openSymbol = null;
   openTrend = null;
   const res = await fetch("/api/settings", { cache: "no-store" });
@@ -2101,14 +2461,24 @@ async function openSettings() {
   $("drawer").classList.add("open"); $("scrim").classList.add("open"); $("drawer").setAttribute("aria-hidden", "false");
 }
 
+/** Sends changed settings or keys: `{ data }` with all of them as they are now, or `{ error }`. */
+async function postSettings(body) {
+  try {
+    const res = await fetch("/api/settings", {
+      method: "POST",
+      headers: { "x-advisor-action": "1", "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    return res.ok ? { data } : { error: data.error ?? `Failed (${res.status})` };
+  } catch {
+    return { error: "The dashboard does not answer. Is it still running?" };
+  }
+}
+
 async function saveSettings(body, successMessage) {
-  const res = await fetch("/api/settings", {
-    method: "POST",
-    headers: { "x-advisor-action": "1", "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) return data.error ?? `Failed (${res.status})`;
+  const { data, error } = await postSettings(body);
+  if (error) return error;
   settingsData = data;
   renderSettings(successMessage);
   await load();
@@ -2116,6 +2486,7 @@ async function saveSettings(body, successMessage) {
 }
 
 function closeDrawer() {
+  openCoin = null;
   openSymbol = null;
   openTrend = null;
   settingsData = null;
@@ -2124,15 +2495,18 @@ function closeDrawer() {
 
 // ---------------------------------------------------------------- data
 
+/** Which AIs gave no answer while the other one did. */
+const withoutAnswer = (failed) => (failed.length ? ` · ${aiNames(failed.map((f) => f.ai))} gave no answer` : "");
+
 function batchStatus(job) {
-  const p = job.progress ?? { done: 0, total: job.queue.length, active: [], failed: [], stopped: false };
-  const failed = p.failed.length ? `, ${p.failed.length} failed` : "";
+  const p = job.progress ?? { done: 0, total: job.queue.length, active: [], failed: [], partly: [], stopped: false };
+  const failed = `${p.failed.length ? `, ${p.failed.length} failed` : ""}${p.partly.length ? `, ${new Set(p.partly.map((x) => x.symbol)).size} with one answer only` : ""}`;
   if (job.running) {
-    const now = p.active.length ? ` · researching ${p.active.join(", ")}` : "";
-    return `Claude: ${p.done} of ${p.total} done${failed}${now}${job.stopRequested ? " · stopping after these" : ""}`;
+    const now = p.active.length ? ` · now ${p.active.join(", ")}` : "";
+    return `News checks: ${p.done} of ${p.total} done${failed}${now}${job.stopRequested ? " · stopping after these" : ""}`;
   }
-  if (job.error) return `Claude batch failed: ${job.error}`;
-  return `Claude reviewed ${p.done - p.failed.length} of ${p.total}${failed}${p.stopped ? " (stopped)" : ""} · ${new Date(job.finishedAt).toLocaleTimeString()}`;
+  if (job.error) return `News checks failed: ${job.error}`;
+  return `News of ${p.done - p.failed.length} of ${p.total} checked${failed}${p.stopped ? " (stopped)" : ""} · ${new Date(job.finishedAt).toLocaleTimeString()}`;
 }
 
 function renderJob() {
@@ -2142,16 +2516,16 @@ function renderJob() {
   $("stop-job").hidden = !(busy && job.kind === "deep-batch" && !job.stopRequested);
   if (!job) { $("job").textContent = ""; return; }
   if (job.kind === "deep-batch") { $("job").textContent = batchStatus(job); return; }
-  const list = job.strategy === "dip" ? " (Corrections)" : "";
-  const what = { scan: job.strategy === "dip" ? "Scanning corrections" : "Scanning", journal: "Updating prices", deep: `Claude is reviewing ${job.symbol}${list}`, trends: "Scanning trends", "trend-review": `Claude is reviewing ${job.symbol}`, "trend-summary": "Weekly summary", gold: "Searching for gold mines" }[job.kind];
+  const check = job.kind === "deep" || job.kind === "trend-review" ? `News check of ${job.symbol}${job.strategy === "dip" ? " (Corrections)" : ""}` : null;
+  const what = check ?? { scan: job.strategy === "dip" ? "Scanning corrections" : "Scanning", journal: "Updating prices", trends: "Scanning trends", "trend-summary": "Weekly summary", gold: "Searching for gold mines", crypto: "Scanning crypto", "crypto-backtest": "Past crypto results" }[job.kind];
   if (busy) $("job").textContent = `${what}: ${job.log[job.log.length - 1] ?? "starting"}…`;
-  else if (job.error) $("job").textContent = `${job.kind === "deep" || job.kind === "trend-review" ? `Claude review of ${job.symbol}` : "Job"} failed: ${job.error}`;
-  else $("job").textContent = `${job.kind === "deep" || job.kind === "trend-review" ? `Claude review of ${job.symbol} done` : "Done"} ${new Date(job.finishedAt).toLocaleTimeString()}`;
+  else if (job.error) $("job").textContent = `${check ?? "Job"} failed: ${job.error}`;
+  else $("job").textContent = `${check ? `${check} done` : "Done"} ${new Date(job.finishedAt).toLocaleTimeString()}${withoutAnswer(job.failed)}`;
 }
 
 let batchTop = null;
 
-/** Group sizes offered for a batch review, from the stocks on the Buy and Watch lists. */
+/** Group sizes offered for a round of news checks, from the stocks on the Buy and Watch lists. */
 function batchOptions(scan) {
   const pool = scan.candidates.filter((c) => c.decision.status !== "avoid");
   const ready = pool.filter((c) => c.decision.status === "ready").length;
@@ -2160,11 +2534,12 @@ function batchOptions(scan) {
   return { pool, options: sizes.map((n) => ({ n, label: label(n) })) };
 }
 
-/** The stocks a batch would review now and how long it would take. */
+/** The stocks a round would check now and how long it would take. */
 function batchPlan(scan, top) {
   const { pool } = batchOptions(scan);
-  const todo = pool.slice(0, top).filter((c) => !c.deep || earlierReview(c));
-  return { todo, minutes: Math.max(1, Math.ceil(todo.length / 2)) };
+  const ais = readyAis();
+  const todo = pool.slice(0, top).filter((c) => stillToAsk(c, ais).length > 0);
+  return { todo, ais, minutes: Math.max(1, Math.ceil(todo.length / 2)) };
 }
 
 function renderBatch() {
@@ -2173,24 +2548,24 @@ function renderBatch() {
   // Rebuilding the list while it is open would close it under the user's finger.
   if (document.activeElement?.id === "batch-top") return;
   if (!scan) { el.innerHTML = ""; return; }
-  const strong = scan.candidates.filter((c) => c.deep?.standout && reviewCounts(c));
+  const strong = scan.candidates.filter(isStrong);
   const strongLine = strong.length
-    ? `<div class="strong-line">★ Claude's strong cases: ${strong.map((c) => `<button class="linkish" type="button" data-open="${esc(c.fundamentals.symbol)}" title="${STRONG_TITLE}">${esc(c.fundamentals.symbol)}</button>`).join(" ")}</div>`
+    ? `<div class="strong-line">★ Strong cases: ${strong.map((c) => `<button class="linkish" type="button" data-open="${esc(c.fundamentals.symbol)}" title="${esc(strongTitle(c))}">${esc(c.fundamentals.symbol)}</button>`).join(" ")}</div>`
     : "";
-  if (!state.settings.deepEnabled) {
-    el.innerHTML = `<div class="batch small muted">Ask Claude about several stocks at once: Claude is off; open Settings to see what is missing.</div>${strongLine}`;
+  if (readyAis().length === 0) {
+    el.innerHTML = `<div class="batch small muted">${NOBODY}</div>${strongLine}`;
     return;
   }
   const { options } = batchOptions(scan);
   if (!options.length) { el.innerHTML = strongLine; return; }
   if (!options.some((o) => o.n === batchTop)) batchTop = options[0].n;
-  const { todo, minutes } = batchPlan(scan, batchTop);
+  const { todo, ais, minutes } = batchPlan(scan, batchTop);
   const busy = Boolean(state.job?.running);
   el.innerHTML = `<div class="batch">
-      <b class="small">Ask Claude about</b>
+      <b class="small">Check the news of</b>
       <select id="batch-top" aria-label="Which stocks">${options.map((o) => `<option value="${o.n}" ${o.n === batchTop ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select>
-      <button class="btn small" type="button" id="batch-start" ${busy || !todo.length ? "disabled" : ""}>${todo.length ? `Review ${todo.length}` : "All reviewed"}</button>
-      <span class="small muted">${todo.length ? `${todo.length} without a review from this scan · on your Claude plan · about ${minutes} min` : "Every stock in this group already has a review from this scan."}</span>
+      <button class="btn small" type="button" id="batch-start" ${busy || !todo.length ? "disabled" : ""}>${todo.length ? `Check ${todo.length}` : "All checked"}</button>
+      <span class="small muted">${todo.length ? `${todo.length} not checked for this scan yet · with ${aiNames(ais)}, on ${aiPlans(ais)} · about ${minutes} min` : "The news of every stock in this group is already checked for this scan."}</span>
     </div>${strongLine}`;
 }
 
@@ -2219,6 +2594,7 @@ function renderBanner() {
 function render() {
   renderTabs();
   if (tab === "gold") { renderGold(); renderJob(); return; }
+  if (tab === "crypto") { renderCrypto(); renderJob(); syncCryptoLive(); return; }
   if (tab === "trends") {
     renderTrends(); renderJob();
     const c = openTrend === null ? null : trendCompany(openTrend);
@@ -2268,6 +2644,12 @@ function syncMt5Polling() {
 }
 
 let polling = null;
+function showLoadError(error) {
+  $("market").textContent = error.message.startsWith("Cannot reach the server")
+    ? error.message
+    : `The page could not be shown (${error.message}). If the app was just updated, stop the dashboard and start it again.`;
+}
+
 async function load() {
   try {
     state = await (await fetch("/api/state", { cache: "no-store" })).json();
@@ -2283,6 +2665,8 @@ async function load() {
     if (trends === null || !state.job?.running) await loadTrends();
   } else if (tab === "gold") {
     if (gold === null || !state.job?.running) await loadGold();
+  } else if (tab === "crypto") {
+    if (cryptoData === null || !state.job?.running) await loadCrypto();
   } else applyTab();
   heldKey = (state.mt5?.view?.positions ?? []).map((p) => p.ticker).join("|");
   render();
@@ -2306,6 +2690,13 @@ $("tabs").addEventListener("click", (e) => {
   const b = e.target.closest("[data-tab]");
   if (b) showTab(b.dataset.tab);
 });
+$("areas").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-area]");
+  if (b) showTab(b.dataset.area === "crypto" ? "crypto" : stockTab);
+});
+window.addEventListener("hashchange", () => showTab(tabInAddress() ?? tab));
+$("crypto-view").addEventListener("change", cryptoChange);
+$("crypto-view").addEventListener("submit", cryptoSubmit);
 $("stop-job").addEventListener("click", () => start("/api/job/stop"));
 $("batch").addEventListener("change", (e) => {
   if (e.target.id !== "batch-top") return;
@@ -2315,16 +2706,19 @@ $("batch").addEventListener("change", (e) => {
 });
 $("batch").addEventListener("click", (e) => {
   if (e.target.id !== "batch-start" || !state.scan) return;
-  const { todo, minutes } = batchPlan(state.scan, batchTop);
+  const { todo, ais, minutes } = batchPlan(state.scan, batchTop);
   if (!todo.length) return;
   const names = todo.map((c) => c.fundamentals.symbol).join(", ");
   const question =
-    `Ask Claude to review ${todo.length} stock(s)?\n\n${names}\n\n` +
-    `Each review uses part of your Claude plan's limits; nothing is charged on top. ` +
-    `Two run at a time, about ${minutes} min in all. You can stop at any time; reviews already running will finish.`;
+    `Check the news of ${todo.length} stock(s) with ${aiNames(ais)}?\n\n${names}\n\n` +
+    `Each check uses part of ${aiPlans(ais)}; nothing is charged on top. ` +
+    `Two run at a time, about ${minutes} min in all. You can stop at any time; checks already running will finish.`;
   if (confirm(question)) start("/api/deep/batch", { top: batchTop, strategy: tab });
 });
 $("open-settings").addEventListener("click", () => openSettings());
+// Before the panel is drawn again, which would take the pressed button out of the page.
+document.addEventListener("click", loginClick, true);
+$("logins").addEventListener("change", (e) => { if (e.target.dataset.path) saveAiSetting(e.target); });
 $("drawer-body").addEventListener("input", (e) => {
   const row = e.target.closest("[data-row]");
   const field = row && settingsData?.fields.find((f) => f.path === row.dataset.row);
@@ -2368,9 +2762,10 @@ $("drawer-body").addEventListener("click", async (e) => {
 $("refresh-journal").addEventListener("click", () => start("/api/journal"));
 $("drawer-close").addEventListener("click", closeDrawer);
 $("scrim").addEventListener("click", closeDrawer);
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeDrawer(); showLoginPanel(null); } });
 document.addEventListener("click", (e) => {
   if (tab === "trends" && trendClick(e)) return;
+  if (tab === "crypto" && cryptoClick(e)) return;
   const review = e.target.closest("[data-deep]");
   if (review) { start("/api/deep", { symbol: review.dataset.deep, strategy: tab }); return; }
   const buy = e.target.closest("[data-buy]");
@@ -2389,17 +2784,18 @@ document.addEventListener("click", (e) => {
   if (el && bySymbol.has(el.dataset.open)) openDrawer(bySymbol.get(el.dataset.open));
 });
 document.addEventListener("keydown", (e) => {
+  const cryptoRow = tab === "crypto" && (e.key === "Enter" || e.key === " ") && e.target.matches?.("tr[data-coin], tr[data-strategy], .fav");
+  if (cryptoRow) { e.preventDefault(); e.target.click(); return; }
   const company = e.target.closest?.(".row[data-trend]");
   if (company && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); company.click(); return; }
   const el = e.target.closest?.("[data-open]");
   if (el && (e.key === "Enter" || e.key === " ") && bySymbol.has(el.dataset.open)) { e.preventDefault(); openDrawer(bySymbol.get(el.dataset.open)); }
 });
 
-load().catch((error) => {
-  $("market").textContent = error.message.startsWith("Cannot reach the server")
-    ? error.message
-    : `The page could not be shown (${error.message}). If the app was just updated, stop the dashboard and start it again.`;
-});
+load().catch(showLoadError);
+buildLogins();
+for (const name of Object.keys(LOGINS)) { renderLogin(name); followLogin(name, "status"); }
 </script>
+<script src="/search.js"></script>
 </body>
 </html>

@@ -11,7 +11,7 @@ const NOW = SESSION_ZERO;
 const label = (over: Partial<LabelInput> = {}): LabelResult =>
   labelCompany({ facts: facts(), price: price(), score: 80, stage: "growing", review: null, owned: null, ...over }, T, NOW);
 const owned = { stop: 90, stopHit: null };
-const clean = { againstIt: false, seriousProblem: null, cameTrue: null };
+const clean = { againstIt: false, against: [], seriousProblem: null, cameTrue: null };
 
 describe("labelCompany: not held", () => {
   it("is Buy only when every condition is met", () => {
@@ -33,8 +33,9 @@ describe("labelCompany: not held", () => {
       [{ facts: facts({ earningsDate: NOW + 4 * DAY }) }, /reports on 2026-06-05/],
       [{ facts: facts({ earningsDate: null }) }, /next report is unknown/],
       [{ facts: facts({ salesGrowthQuarterPct: 5, salesGrowthPriorQuarterPct: 40 }) }, /from 40% to 5%/],
-      [{ review: { againstIt: true, seriousProblem: null, cameTrue: null } }, /argues against it/],
-      [{ review: { againstIt: true, seriousProblem: null, cameTrue: "The main customer leaves." } }, /"Get out if" point came true: The main customer leaves$/],
+      [{ review: { againstIt: true, against: ["codex"], seriousProblem: null, cameTrue: null } }, /^Codex's review argues against it$/],
+      [{ review: { againstIt: true, against: ["claude", "codex"], seriousProblem: null, cameTrue: null } }, /^Claude's and Codex's reviews argue against it$/],
+      [{ review: { againstIt: true, against: ["claude"], seriousProblem: null, cameTrue: "The main customer leaves." } }, /"Get out if" point came true: The main customer leaves$/],
     ];
     for (const [over, reason] of missing) {
       const r = label(over);
@@ -66,8 +67,8 @@ describe("labelCompany: held", () => {
       [{ owned: { stop: 110, stopHit: null } }, /at or below your stop/],
       [{ price: price({ close: 99 }) }, /below its 200-day average/],
       [{ facts: facts({ salesGrowthQuarterPct: 5, salesGrowthPriorQuarterPct: 40 }) }, /^Sales growth dropped sharply/],
-      [{ review: { againstIt: true, seriousProblem: "The auditor resigned", cameTrue: null } }, /auditor resigned/],
-      [{ review: { againstIt: true, seriousProblem: null, cameTrue: "The main customer leaves" } }, /^A "Get out if" point came true: The main customer leaves$/],
+      [{ review: { againstIt: true, against: ["claude"], seriousProblem: "The auditor resigned", cameTrue: null } }, /auditor resigned/],
+      [{ review: { againstIt: true, against: ["claude"], seriousProblem: null, cameTrue: "The main customer leaves" } }, /^A "Get out if" point came true: The main customer leaves$/],
     ];
     for (const [over, reason] of exits) {
       const r = label({ owned, ...over });
@@ -76,7 +77,7 @@ describe("labelCompany: held", () => {
   });
 
   it("does not sell on a review without a proven serious problem, but says so", () => {
-    const r = label({ owned, review: { againstIt: true, seriousProblem: null, cameTrue: null } });
+    const r = label({ owned, review: { againstIt: true, against: ["claude"], seriousProblem: null, cameTrue: null } });
     equal([r.label, r.warnings.length], ["hold", 1]);
   });
 

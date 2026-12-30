@@ -14,6 +14,7 @@
     "daily": "node src/cli/daily.ts",
     "journal": "node src/cli/journal.ts",
     "backtest": "node src/cli/backtest.ts",
+    "crypto-backtest": "node src/cli/crypto-backtest.ts",
     "world": "node src/cli/world.ts",
     "server": "node src/server/index.ts",
     "vendor": "node scripts/build-vendor.mjs"

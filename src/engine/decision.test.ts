@@ -5,7 +5,7 @@ import { closeTo, equal, isNull, lessThan, notNull } from "../core/testing.ts";
 import type { BrokerSymbol } from "../data/mt5.ts";
 import type { Fundamentals } from "../data/types.ts";
 import type { DeepAnalysis, SourcedPoint } from "./deep-analysis.ts";
-import { applyDeepAnalysis, decide, type DecisionInput, type PortfolioState, withPosition } from "./decision.ts";
+import { applyReviews, decide, type DecisionInput, type PortfolioState, withPosition } from "./decision.ts";
 import type { FilterResult } from "./filters.ts";
 import { type JevAssessment, type JevQuestionId, RED_FLAGS } from "./jev.ts";
 import type { SetupType, TechnicalResult, TechnicalSnapshot } from "./technical.ts";
@@ -179,11 +179,38 @@ describe("decide: avoid", () => {
 
 });
 
-describe("applyDeepAnalysis", () => {
+describe("applyReviews", () => {
   const ready = decide(input(), config);
+  const withReview = (scanned: typeof ready, review: DeepAnalysis, symbol: string) => applyReviews(scanned, [{ review, earlier: false }], symbol);
+
+  describe("from both AIs", () => {
+    const both = (claude: DeepAnalysis["verdict"], codex: DeepAnalysis["verdict"], earlier = false) =>
+      applyReviews(ready, [{ review: deep(claude), earlier }, { review: deep(codex, { ai: "codex" }), earlier: false }], "TEST");
+
+    it("takes a buy off the list when either argues against it, and still says what the other one found", () => {
+      const d = both("supports_trade", "argues_against");
+      equal([d.status, d.plan, d.headline], ["avoid", null, "Skip TEST: Codex's review argues against it"]);
+      equal(d.reasons[0]?.startsWith("Codex's news and business review argues against it"), true);
+      equal(d.reasons.some((r) => r.startsWith("Claude's news and business review supports it")), true);
+      equal(both("argues_against", "neutral").headline, "Skip TEST: Claude's review argues against it");
+    });
+
+    it("names both when both argue against it", () => {
+      const d = both("argues_against", "argues_against", true);
+      equal(d.headline, "Skip TEST: Claude's and Codex's reviews argue against it");
+      equal(d.reasons.slice(0, 2).map((r) => r.split(" argues")[0]), ["An earlier Claude review", "Codex's news and business review"]);
+      // The scan's own reasons are repeated once, not once per review.
+      equal(d.reasons.length, 2 + ready.reasons.length);
+    });
+
+    it("adds both as reasons when both support it, without changing the plan", () => {
+      const d = both("supports_trade", "supports_trade");
+      equal([d.status, d.plan, d.reasons.length], ["ready", ready.plan, ready.reasons.length + 2]);
+    });
+  });
 
   it("takes a buy off the list when the review argues against it", () => {
-    const d = applyDeepAnalysis(ready, deep("argues_against"), "TEST");
+    const d = withReview(ready, deep("argues_against"), "TEST");
     equal(ready.status, "ready");
     equal(d.status, "avoid");
     equal(d.plan, null);
@@ -191,14 +218,14 @@ describe("applyDeepAnalysis", () => {
   });
 
   it("adds support to a buy without changing the plan", () => {
-    const d = applyDeepAnalysis(ready, deep("supports_trade"), "TEST");
+    const d = withReview(ready, deep("supports_trade"), "TEST");
     equal(d.status, "ready");
     equal(d.plan, ready.plan);
     equal(d.reasons.length, ready.reasons.length + 1);
   });
 
   it("treats a neutral review as a warning only", () => {
-    const d = applyDeepAnalysis(ready, deep("neutral"), "TEST");
+    const d = withReview(ready, deep("neutral"), "TEST");
     equal(d.status, "ready");
     equal(d.reasons, ready.reasons);
     equal(d.warnings.some((w) => w.startsWith("Claude's review is neutral")), true);
@@ -206,27 +233,27 @@ describe("applyDeepAnalysis", () => {
 
   it("can move a watch-list stock to avoid, but never promotes one", () => {
     const watching = decide(input({ technical: technical("continuation") }), config);
-    equal(applyDeepAnalysis(watching, deep("argues_against"), "TEST").status, "avoid");
-    equal(applyDeepAnalysis(watching, deep("supports_trade"), "TEST").status, "watch");
+    equal(withReview(watching, deep("argues_against"), "TEST").status, "avoid");
+    equal(withReview(watching, deep("supports_trade"), "TEST").status, "watch");
   });
 
   it("replaces rather than stacks when run again", () => {
-    const once = applyDeepAnalysis(ready, deep("supports_trade"), "TEST");
-    const again = applyDeepAnalysis(ready, deep("supports_trade"), "TEST");
+    const once = withReview(ready, deep("supports_trade"), "TEST");
+    const again = withReview(ready, deep("supports_trade"), "TEST");
     equal(again, once);
   });
 
   it("surfaces upcoming events and extreme valuation", () => {
     const review = deep("neutral", { upcomingEvents: [{ text: "Q3 earnings on 2026-10-28", source: "data", check: "data" }], valuation: "extreme" });
-    const d = applyDeepAnalysis(ready, review, "TEST");
+    const d = withReview(ready, review, "TEST");
     equal(d.warnings.includes("Upcoming: Q3 earnings on 2026-10-28"), true);
     equal(d.warnings.some((w) => w.startsWith("Valuation is extreme")), true);
   });
 
   it("warns about points whose source the review never saw", () => {
-    const d = applyDeepAnalysis(ready, deep("neutral", { unverifiedCount: 2 }), "TEST");
+    const d = withReview(ready, deep("neutral", { unverifiedCount: 2 }), "TEST");
     equal(d.warnings.some((w) => w.startsWith("2 of Claude's points cite a page")), true);
-    equal(applyDeepAnalysis(ready, deep("neutral"), "TEST").warnings.some((w) => w.includes("never returned")), false);
+    equal(withReview(ready, deep("neutral"), "TEST").warnings.some((w) => w.includes("never returned")), false);
   });
 
   it("does not count support as a reason unless it rests on news the review found", () => {
@@ -235,7 +262,7 @@ describe("applyDeepAnalysis", () => {
       risks: [{ text: "A remembered lawsuit", source: "https://example.com/old", check: "unverified" }],
       unverifiedCount: 1,
     });
-    const d = applyDeepAnalysis(ready, unbacked, "TEST");
+    const d = withReview(ready, unbacked, "TEST");
     equal(d.status, "ready");
     equal(d.reasons, ready.reasons);
     equal(d.warnings.some((w) => w.startsWith("Claude leans towards it but found no news source")), true);
@@ -244,10 +271,10 @@ describe("applyDeepAnalysis", () => {
   describe("pages found not to state their point", () => {
     const wrongPage: SourcedPoint["page"] = { status: "not-confirmed", probability: 0.1, missingFigures: ["45"] };
     const rightPage: SourcedPoint["page"] = { status: "confirmed", probability: 0.9, missingFigures: [] };
-    const warning = (d: ReturnType<typeof applyDeepAnalysis>): string | undefined => d.warnings.find((w) => w.includes("not stated on the page"));
+    const warning = (d: ReturnType<typeof applyReviews>): string | undefined => d.warnings.find((w) => w.includes("not stated on the page"));
 
     it("warns, counting the points and naming the checks", () => {
-      const d = applyDeepAnalysis(ready, deep("neutral", { unconfirmedCount: 2 }), "TEST");
+      const d = withReview(ready, deep("neutral", { unconfirmedCount: 2 }), "TEST");
       equal(
         warning(d),
         "2 of Claude's points are not stated on the page they cite (checked by Jev and by matching figures); check them before relying on them",
@@ -255,8 +282,8 @@ describe("applyDeepAnalysis", () => {
     });
 
     it("says nothing for a review checked clean or never checked", () => {
-      equal(warning(applyDeepAnalysis(ready, deep("neutral", { unconfirmedCount: 0 }), "TEST")), undefined);
-      equal(warning(applyDeepAnalysis(ready, deep("neutral"), "TEST")), undefined);
+      equal(warning(withReview(ready, deep("neutral", { unconfirmedCount: 0 }), "TEST")), undefined);
+      equal(warning(withReview(ready, deep("neutral"), "TEST")), undefined);
     });
 
     it("stops counting a point as news backing, so support that rests on it is only a note", () => {
@@ -265,7 +292,7 @@ describe("applyDeepAnalysis", () => {
         risks: [],
         unconfirmedCount: 1,
       });
-      const d = applyDeepAnalysis(ready, unconfirmed, "TEST");
+      const d = withReview(ready, unconfirmed, "TEST");
       equal(d.status, "ready");
       equal(d.reasons, ready.reasons);
       equal(d.warnings.some((w) => w.startsWith("Claude leans towards it but found no news source")), true);
@@ -278,14 +305,14 @@ describe("applyDeepAnalysis", () => {
         risks: [],
         unconfirmedCount: 1,
       });
-      const d = applyDeepAnalysis(ready, mixed, "TEST");
+      const d = withReview(ready, mixed, "TEST");
       equal(d.reasons.length, ready.reasons.length + 1);
       equal(warning(d) !== undefined, true);
     });
 
     it("counts a point whose page was only unclear, unreadable or unchecked", () => {
       for (const status of ["unclear", "unreadable", "unchecked"] as const) {
-        const d = applyDeepAnalysis(ready, deep("supports_trade", { catalysts: [{ ...found("Contract win"), page: { status, probability: null, missingFigures: [] } }], risks: [] }), "TEST");
+        const d = withReview(ready, deep("supports_trade", { catalysts: [{ ...found("Contract win"), page: { status, probability: null, missingFigures: [] } }], risks: [] }), "TEST");
         equal(d.reasons.length, ready.reasons.length + 1, status);
       }
     });
@@ -295,8 +322,8 @@ describe("applyDeepAnalysis", () => {
       for (const page of [wrongPage, rightPage]) {
         for (const verdict of ["supports_trade", "neutral"] as const) {
           const review = deep(verdict, { catalysts: [{ ...found("Contract win"), page }], unconfirmedCount: page === wrongPage ? 1 : 0 });
-          equal(applyDeepAnalysis(watching, review, "TEST").status, "watch");
-          const onReady = applyDeepAnalysis(ready, review, "TEST");
+          equal(withReview(watching, review, "TEST").status, "watch");
+          const onReady = withReview(ready, review, "TEST");
           equal(onReady.status, "ready");
           equal(onReady.plan, ready.plan);
         }
@@ -304,7 +331,7 @@ describe("applyDeepAnalysis", () => {
     });
 
     it("leaves an argues-against review taking the stock off the list, with the warning attached", () => {
-      const d = applyDeepAnalysis(ready, deep("argues_against", { unconfirmedCount: 1 }), "TEST");
+      const d = withReview(ready, deep("argues_against", { unconfirmedCount: 1 }), "TEST");
       equal(d.status, "avoid");
       equal(warning(d) !== undefined, true);
     });
@@ -402,69 +429,69 @@ describe("decide: a setback at the company itself", () => {
   });
 });
 
-describe("decide: when a Claude check is worth asking for", () => {
+describe("decide: when a news check is worth asking for", () => {
   const live = { ...config, funnel: { ...config.funnel, jevAffectsRanking: true } };
   const titleOnly = jevAnswering({ shareSale: 0.9 });
   const confirmed = jevAnswering({ shareSale: 0.9 }, { shareSale: [{ title: "Prices $500M offering", url: null, published: 1, probability: 0.95 }] });
-  const heldBack = "Kept off Buy by a warning read from a headline alone; no full article confirmed it. A Claude check can tell whether it is real.";
+  const heldBack = "Kept off Buy by a warning read from a headline alone; no full article confirmed it. An AI check can tell whether it is real.";
 
   it("suggests it on a buy whose red flag Jev was unsure about", () => {
     const d = decide(input({ jev: jevAnswering({ shareSale: 0.45 }) }), live);
     equal(d.status, "ready");
-    equal(d.claudeCheck, "Jev is unsure whether the news reports a share sale (45% sure); a Claude check can settle it");
-    equal(decide(input({ jev: jevAnswering({ shareSale: 0.45 }) }), config).claudeCheck, d.claudeCheck);
+    equal(d.aiCheck, "Jev is unsure whether the news reports a share sale (45% sure); an AI check can settle it");
+    equal(decide(input({ jev: jevAnswering({ shareSale: 0.45 }) }), config).aiCheck, d.aiCheck);
   });
 
   it("starts at the unsure threshold and ends at the flag threshold", () => {
     const ask = (p: number) => decide(input({ jev: jevAnswering({ shareSale: p }) }), live);
-    isNull(ask(0.29).claudeCheck);
-    equal(ask(0.3).claudeCheck?.includes("(30% sure)"), true);
-    equal(ask(0.69).claudeCheck?.includes("(69% sure)"), true);
+    isNull(ask(0.29).aiCheck);
+    equal(ask(0.3).aiCheck?.includes("(30% sure)"), true);
+    equal(ask(0.69).aiCheck?.includes("(69% sure)"), true);
     equal(ask(0.7).status, "watch");
-    isNull(decide(input({ jev: jevAnswering({ shareSale: 0.7 }) }), config).claudeCheck);
+    isNull(decide(input({ jev: jevAnswering({ shareSale: 0.7 }) }), config).aiCheck);
   });
 
   it("names the red flag Jev was most unsure about, not the other questions", () => {
     const d = decide(input({ jev: jevAnswering({ shareSale: 0.35, takeoverAgreed: 0.5, downgrade: 0.6, companySetback: 0.65 }) }), live);
-    equal(d.claudeCheck, "Jev is unsure whether the news reports an agreed takeover (50% sure); a Claude check can settle it");
-    isNull(decide(input({ jev: jevAnswering({ downgrade: 0.5, beatOrRaise: 0.5, companySetback: 0.5 }) }), live).claudeCheck);
+    equal(d.aiCheck, "Jev is unsure whether the news reports an agreed takeover (50% sure); an AI check can settle it");
+    isNull(decide(input({ jev: jevAnswering({ downgrade: 0.5, beatOrRaise: 0.5, companySetback: 0.5 }) }), live).aiCheck);
   });
 
   it("says nothing when Jev saw nothing, read nothing or was not run", () => {
-    isNull(decide(input({ jev: jevAnswering({ shareSale: 0.1, takeoverAgreed: 0.05 }) }), live).claudeCheck);
-    isNull(decide(input({ jev: { ...jevAnswering({ shareSale: 0.5 }), headlineCount: 0 } }), live).claudeCheck);
-    isNull(decide(input({ jev: null }), config).claudeCheck);
+    isNull(decide(input({ jev: jevAnswering({ shareSale: 0.1, takeoverAgreed: 0.05 }) }), live).aiCheck);
+    isNull(decide(input({ jev: { ...jevAnswering({ shareSale: 0.5 }), headlineCount: 0 } }), live).aiCheck);
+    isNull(decide(input({ jev: null }), config).aiCheck);
   });
 
   it("suggests it on a stock Jev held back from Buy by a headline alone", () => {
     const d = decide(input({ jev: titleOnly }), live);
     equal(d.status, "watch");
-    equal(d.claudeCheck, heldBack);
+    equal(d.aiCheck, heldBack);
     equal(d.reasons[0]?.startsWith("Recent news reports a share sale"), true);
   });
 
   it("does not when an article confirmed the flag, or confirmed one of several", () => {
     const d = decide(input({ jev: confirmed }), live);
     equal(d.status, "watch");
-    isNull(d.claudeCheck);
+    isNull(d.aiCheck);
     const two = jevAnswering({ shareSale: 0.9, takeoverAgreed: 0.9 }, confirmed.evidence);
     equal(decide(input({ jev: two }), live).status, "watch");
-    isNull(decide(input({ jev: two }), live).claudeCheck);
+    isNull(decide(input({ jev: two }), live).aiCheck);
   });
 
   it("does not for the other reasons a stock waits, nor for one Jev has not checked", () => {
-    isNull(decide(input({ jev: jevAnswering({ shareSale: 0.5 }), technical: technical("continuation") }), live).claudeCheck);
+    isNull(decide(input({ jev: jevAnswering({ shareSale: 0.5 }), technical: technical("continuation") }), live).aiCheck);
     const unchecked = decide(input({ jev: null }), live);
     equal(unchecked.status, "watch");
-    isNull(unchecked.claudeCheck);
+    isNull(unchecked.aiCheck);
   });
 
   it("does not for a stock that is skipped", () => {
     const failed = { passed: false, gates: [], failures: ["Sales expected to grow this year"] };
     const d = decide(input({ filters: failed, jev: titleOnly }), live);
     equal(d.status, "avoid");
-    isNull(d.claudeCheck);
-    isNull(decide(input({ technical: technical("none"), jev: jevAnswering({ shareSale: 0.5 }) }), live).claudeCheck);
+    isNull(d.aiCheck);
+    isNull(decide(input({ technical: technical("none"), jev: jevAnswering({ shareSale: 0.5 }) }), live).aiCheck);
   });
 });
 

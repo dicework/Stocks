@@ -161,6 +161,15 @@ describe("journal bookkeeping", () => {
     closeTo(flagged?.meanR, -1, 12);
   });
 
+  it("tells Claude's trades from Codex's, and leaves out trades Codex never saw", () => {
+    const context = (over: object) => ({ context: { ...signal().context, ...over } });
+    let j = addSignal(emptyJournal(10_000), signal("BOTH", context({ deepVerdict: "neutral", codexVerdict: "argues_against" })));
+    j = addSignal(j, signal("OLD", context({ deepVerdict: "neutral" })));
+    const closed = j.positions.map((p) => advancePosition(p, [bar(1, 100, 104, 99, 103), bar(2, 104, 111, 103, 109)], config));
+    const rows = compareLayers({ ...j, positions: closed }).filter((r) => r.layer !== "jev");
+    equal(rows.map((r) => [r.layer, r.group, r.trades]), [["claude", "neutral", 2], ["codex", "argues_against", 1]]);
+  });
+
   it("leaves out entries recorded under the retired Jev questions", () => {
     const legacy = { ...signal().context, jevNews: undefined, jevAction: "skip" } as unknown as NewSignal["context"];
     let j = addSignal(emptyJournal(10_000), signal("OLD", { context: legacy }));

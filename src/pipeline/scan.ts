@@ -37,14 +37,21 @@ export interface Candidate {
   /** Recent headlines about the stock; null when it was not among those news-checked. */
   headlines: Headline[] | null;
   jev: JevAssessment | null;
-  /** Claude's newest review of this stock: made for this scan, or carried over from an earlier one. */
-  deep: DeepAnalysis | null;
-  /** Where `deep` came from: the trading day of the scan it reviewed, and whether it still shapes the decision. */
-  deepFrom: { scanDate: string; counts: boolean } | null;
+  /** The newest review of this stock by each AI that made one, in the order of AI_NAMES. */
+  reviews: CandidateReview[];
   /** The decision the scan made, before any review; reviews are applied to this. */
   scanDecision: Decision;
   /** What the dashboard shows: the scan decision with any review layered on. */
   decision: Decision;
+}
+
+/** A review shown with a scan: made for it, or carried over from an earlier one. */
+export interface CandidateReview {
+  review: DeepAnalysis;
+  /** The trading day of the scan it reviewed. */
+  scanDate: string;
+  /** Whether it still shapes the decision. */
+  counts: boolean;
 }
 
 export interface StageError {
@@ -66,7 +73,7 @@ export interface MarketState {
  * Bumped whenever a saved scan's shape changes in a way readers depend on.
  * 2: snapshots carry their lookbacks; candidates carry headlines and the news check.
  */
-export const SCAN_VERSION = 2;
+export const SCAN_VERSION = 3;
 
 /** Where the account size and positions behind the decisions came from. */
 export type ScanAccount =
@@ -361,7 +368,7 @@ export async function runScan(settings: AppConfig, deps: ScanDependencies, strat
       });
     }
     const headlines = headlineResults.get(c.fundamentals.symbol) ?? null;
-    decided.push({ ...c, broker: listed, headlines, jev, deep: null, deepFrom: null, scanDecision: decision, decision });
+    decided.push({ ...c, broker: listed, headlines, jev, reviews: [], scanDecision: decision, decision });
   }
   const candidates = orderCandidates(decided);
 

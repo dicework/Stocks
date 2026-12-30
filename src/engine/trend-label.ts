@@ -7,12 +7,13 @@
  * or Sell when an exit rule is met. Without a current price it is "No data": nothing
  * is decided on a stale one.
  *
- * A Claude review can take a Buy away and can raise a Sell when it found, on a page it
+ * A review by Claude or Codex can take a Buy away and can raise a Sell when it found, on a page it
  * read, a serious problem or that an earlier "Get out if" point came true. It can never cause a Buy on its own: at most it earns the
  * points of the parts nobody had checked.
  */
 
 import type { TrendsConfig } from "../config.ts";
+import { AI_TITLES, type AiName } from "../data/ai.ts";
 import type { CompanyFacts } from "../data/types.ts";
 import type { PriceFacts } from "./company-score.ts";
 import type { Stage } from "./theme-stage.ts";
@@ -33,10 +34,12 @@ export interface LabelInput {
   price: PriceFacts | null;
   score: number;
   stage: Stage;
-  /** What a Claude review that still counts concluded; null without one. */
+  /** What the reviews that still count concluded (see combinedSignals); null without one. */
   review: {
     againstIt: boolean;
-    /** A serious problem whose source was found among the pages Claude read. */
+    /** Whose review argues against it. */
+    against: readonly AiName[];
+    /** A serious problem whose source was found among the pages the review read. */
     seriousProblem: string | null;
     /** An earlier "Get out if" point that came true, with a source found the same way. */
     cameTrue: string | null;
@@ -97,9 +100,9 @@ export function buyConditions(input: LabelInput, config: TrendsConfig, now: numb
       detail: growthDropped(facts, config.exit) ? growthDropText(facts) : "sales growth has not dropped sharply",
     },
     {
-      name: "No warning from a Claude review",
+      name: "No warning from a news check",
       passed: review === null || !review.againstIt,
-      detail: review === null ? "not reviewed yet: ask Claude to read the news before you act" : review.againstIt ? (review.seriousProblem ?? (review.cameTrue === null ? "Claude's review argues against it" : cameTrueText(review.cameTrue))) : "Claude's review found nothing serious",
+      detail: review === null ? "the news has not been checked yet: ask for a check before you act" : review.againstIt ? (review.seriousProblem ?? (review.cameTrue === null ? againstText(review.against) : cameTrueText(review.cameTrue))) : "the news check found nothing serious",
     },
   ];
 }
@@ -118,6 +121,8 @@ export function growthDropped(facts: CompanyFacts, rules: TrendsConfig["exit"]):
 
 const growthDropText = (f: CompanyFacts): string =>
   `sales growth dropped sharply, from ${f.salesGrowthPriorQuarterPct?.toFixed(0)}% to ${f.salesGrowthQuarterPct?.toFixed(0)}% in one quarter`;
+
+const againstText = (ais: readonly AiName[]): string => `${ais.map((ai) => `${AI_TITLES[ai]}'s`).join(" and ")} ${ais.length === 1 ? "review argues" : "reviews argue"} against it`;
 
 const cameTrueText = (point: string): string => `a "Get out if" point came true: ${point.replace(/\.$/, "")}`;
 
@@ -151,14 +156,14 @@ export function labelCompany(input: LabelInput, config: TrendsConfig, now: numbe
     if (price === null) return { label: "unknown", reasons: ["There is no price for the latest session; check it with your broker"], conditions, warnings };
     if (price.sma200 === null) warnings.push("It has no 200-day average yet, so only your stop, its sales and the news can say Sell");
     if (facts.salesGrowthQuarterPct === null) warnings.push("Its sales growth is unknown, so a sharp drop would not be noticed here");
-    if (review?.againstIt) warnings.push("Claude's review argues against it; read why");
+    if (review?.againstIt) warnings.push(`${againstText(review.against)}; read why`);
     return { label: "hold", reasons: ["Price trend and sales growth are still healthy, and your stop has not been reached"], conditions, warnings };
   }
 
   if (price === null) return { label: "unknown", reasons: ["There is no price for the latest session"], conditions, warnings };
   const failed = conditions.filter((c) => !c.passed);
   if (failed.length === 0) {
-    if (review === null) warnings.push("The news has not been checked: ask Claude before you act");
+    if (review === null) warnings.push("The news has not been checked: ask for a news check before you act");
     return { label: "buy", reasons: ["Every condition for a Buy is met"], conditions, warnings };
   }
   if (score < config.passBelow) return { label: "pass", reasons: [`The score of ${score.toFixed(0)} is too low to be worth waiting for`], conditions, warnings };

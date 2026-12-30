@@ -65,7 +65,7 @@ async function main(): Promise<void> {
     if (scan.usage.jevInputTokens > 0) {
       console.log(`\nJev: ${scan.usage.jevInputTokens.toLocaleString()} input tokens`);
     }
-    console.log("Claude news review runs on demand: open a stock in the dashboard and press the button.");
+    console.log("News checks run on demand: open a stock in the dashboard and press the button.");
     console.log(`\nSaved ${strategyPaths(strategy).latestScan}`);
   } finally {
     await provider.close();

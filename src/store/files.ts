@@ -51,6 +51,12 @@ export const paths = {
   /** The Gold mines tab: its latest search and its paper record. */
   goldScan: join(DATA_DIR, "gold-scan.json"),
   goldPaper: join(DATA_DIR, "gold-paper.json"),
+  /** The Crypto side: its latest scan, the candles behind it, the paper record, past results and what was chosen on the page. */
+  cryptoScan: join(DATA_DIR, "crypto-scan.json"),
+  cryptoCandles: join(DATA_DIR, "crypto-candles.json"),
+  cryptoPaper: join(DATA_DIR, "crypto-paper.json"),
+  cryptoBacktest: join(DATA_DIR, "crypto-backtest.json"),
+  cryptoChoices: join(DATA_DIR, "crypto-choices.json"),
   /** The daily reports, one page per trading day, and what each leaves for the next. */
   reportDir: join(DATA_DIR, "reports"),
   dailyReports: join(DATA_DIR, "daily-reports.json"),

@@ -3,11 +3,12 @@
  *
  * The scan only gathers: each theme company's figures and prices. Everything else
  * (stages, scores, labels, plans) is worked out from that by `evaluateTrends`, a pure
- * function, so a new Claude review or a recorded purchase changes the page at once
+ * function, so a new review or a recorded purchase changes the page at once
  * without fetching anything. Claude never runs as part of a scan.
  */
 
 import type { AppConfig, TrendsConfig } from "../config.ts";
+import { AI_NAMES, type AiName, aiOf } from "../data/ai.ts";
 import type { Bar } from "../core/indicators.ts";
 import { quantile } from "../core/math.ts";
 import { planStop, riskPerShare, type SizingConstraint, sizePosition } from "../core/risk.ts";
@@ -16,7 +17,7 @@ import { type CompanyScore, priceFacts, type PriceFacts, scoreCompany } from "..
 import { THEMES, type ThemeId } from "../engine/themes.ts";
 import { type Stage, STAGE_NAMES, type ThemeStage, themeStage } from "../engine/theme-stage.ts";
 import { exitReasons, type LabelInput, type LabelResult, labelCompany, nextReview, type TrendLabel } from "../engine/trend-label.ts";
-import { type CompanyReview, reviewSignals, type SavedCompanyReview } from "../engine/trend-review.ts";
+import { combinedSignals, type CompanyReview, type SavedCompanyReview } from "../engine/trend-review.ts";
 import { DRIVERS, type DriverState, driverState } from "../engine/world-rules.ts";
 import { type Portfolio, realPortfolioState, type RealPosition } from "../portfolio/portfolio.ts";
 import { mapLimit, type MarketState, marketState, newYorkDate } from "./scan.ts";
@@ -159,6 +160,12 @@ export interface TrendPlan {
   rejected: string | null;
 }
 
+export interface CheckedReview {
+  review: CompanyReview;
+  /** Recent enough to shape the score and the label. */
+  counts: boolean;
+}
+
 export interface CompanyView extends LabelResult {
   symbol: string;
   theme: ThemeId | null;
@@ -166,16 +173,17 @@ export interface CompanyView extends LabelResult {
   price: PriceFacts | null;
   score: CompanyScore;
   plan: TrendPlan | null;
-  /** The newest Claude review, and whether it still counts. */
-  review: CompanyReview | null;
+  /** The newest review of each AI that made one, in the order of AI_NAMES. */
+  reviews: CheckedReview[];
+  /** Whether any of them still shapes the score and the label. */
   reviewCounts: boolean;
-  /** Why it is time to ask Claude again; null while the newest review still says enough. */
+  /** Why it is time to ask for a news check again; null while the newest review still says enough. */
   askAgain: string | null;
   nextReview: { date: string; why: string };
   owned: boolean;
   /** What the rules say whether or not the owner holds it: the paper record follows this. */
   signal: { buy: boolean; exits: string[] };
-  /** Everything else for a Buy is met, and the points a Claude review can add could carry the score over the line. */
+  /** Everything else for a Buy is met, and the points a review can add could carry the score over the line. */
   worthAsking: boolean;
 }
 
@@ -235,27 +243,41 @@ export function trendPlan(price: PriceFacts, room: AccountRoom, defensive: numbe
 
 const LABEL_ORDER: Record<TrendLabel, number> = { sell: 0, buy: 1, hold: 2, wait: 3, unknown: 4, pass: 5 };
 
-function newestReviews(saved: readonly SavedCompanyReview[]): Map<string, CompanyReview> {
-  const newest = new Map<string, CompanyReview>();
-  for (const s of saved) {
-    const held = newest.get(s.symbol);
-    if (held === undefined || s.review.analyzedAt > held.analyzedAt) newest.set(s.symbol, s.review);
+/** Each company's newest review by each AI. */
+function newestReviews(saved: readonly SavedCompanyReview[]): Map<string, CompanyReview[]> {
+  const newest = new Map<string, Map<AiName, CompanyReview>>();
+  for (const { symbol, review } of saved) {
+    const held = newest.get(symbol) ?? new Map<AiName, CompanyReview>();
+    if (review.analyzedAt > (held.get(aiOf(review))?.analyzedAt ?? -Infinity)) held.set(aiOf(review), review);
+    newest.set(symbol, held);
   }
-  return newest;
+  return new Map([...newest].map(([symbol, held]) => [symbol, AI_NAMES.flatMap((ai) => held.get(ai) ?? [])]));
+}
+
+/** The most recent of a company's reviews, whichever AI made it. */
+export function latestReview(reviews: readonly CheckedReview[]): CompanyReview | null {
+  return reviews.reduce<CompanyReview | null>((last, { review }) => (last === null || review.analyzedAt > last.analyzedAt ? review : last), null);
+}
+
+/** The reviews whose "Get out if" points the next one has to check: those that count, or else the most recent. */
+export function reviewsToFollowUp(reviews: readonly CheckedReview[]): CompanyReview[] {
+  const counting = reviews.filter((r) => r.counts).map((r) => r.review);
+  const latest = latestReview(reviews);
+  return counting.length > 0 || latest === null ? counting : [latest];
 }
 
 const isoDate = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
 /**
- * Nobody but Claude checks the news and the "Get out if" points, so the page must say
- * when its last look is behind: new results came out since, or it is too old to count.
+ * Only a review checks the news and the "Get out if" points, so the page must say
+ * when the last look is behind: new results came out since, or it is too old to count.
  * A company the owner holds needs a first look too.
  */
 export function whyAskAgain(review: CompanyReview | null, counts: boolean, facts: CompanyFacts, owned: boolean, now: number): string | null {
-  if (review === null) return owned ? "Claude has not read its news yet" : null;
+  if (review === null) return owned ? "its news has not been checked yet" : null;
   const results = facts.lastEarningsDate;
-  if (results !== null && results > review.analyzedAt && results <= now) return `new results came out on ${isoDate(results)}, after Claude's last look`;
-  return counts ? null : `Claude's last look, on ${isoDate(review.analyzedAt)}, is too old to count`;
+  if (results !== null && results > review.analyzedAt && results <= now) return `new results came out on ${isoDate(results)}, after the last look at its news`;
+  return counts ? null : `the last look at its news, on ${isoDate(review.analyzedAt)}, is too old to count`;
 }
 
 const median = (xs: ReadonlyArray<number | null>): number | null => {
@@ -263,7 +285,7 @@ const median = (xs: ReadonlyArray<number | null>): number | null => {
   return known.length === 0 ? null : quantile(known, 0.5);
 };
 
-/** Stages, scores, labels and plans from a scan, the saved Claude reviews and the owner's positions. */
+/** Stages, scores, labels and plans from a scan, the saved reviews and the owner's positions. */
 export function evaluateTrends(scan: TrendScan, saved: readonly SavedCompanyReview[], portfolio: Portfolio, config: AppConfig, now: number): TrendView {
   const t = config.trends;
   const themes = THEMES.map((theme): ThemeView => {
@@ -281,9 +303,9 @@ export function evaluateTrends(scan: TrendScan, saved: readonly SavedCompanyRevi
   const companies = scan.companies.map((c): CompanyView => {
     const theme = c.theme === null ? null : (stageOf.get(c.theme) ?? null);
     const peers = scan.companies.filter((x) => x.theme === c.theme && c.theme !== null).map((x) => x.price);
-    const review = reviews.get(c.facts.symbol) ?? null;
-    const reviewCounts = review !== null && now - review.analyzedAt <= t.reviewCountsDays * DAY;
-    const signals = review !== null && reviewCounts ? reviewSignals(review) : null;
+    const checked = (reviews.get(c.facts.symbol) ?? []).map((review): CheckedReview => ({ review, counts: now - review.analyzedAt <= t.reviewCountsDays * DAY }));
+    const reviewCounts = checked.some((r) => r.counts);
+    const signals = combinedSignals(checked.filter((r) => r.counts).map((r) => r.review));
     const score = scoreCompany(
       {
         facts: c.facts,
@@ -320,13 +342,13 @@ export function evaluateTrends(scan: TrendScan, saved: readonly SavedCompanyRevi
       price: c.price,
       score,
       plan: c.price !== null && (label.label === "buy" || label.label === "wait") ? trendPlan(c.price, room, defensive, t) : null,
-      review,
+      reviews: checked,
       reviewCounts,
-      askAgain: whyAskAgain(review, reviewCounts, c.facts, position !== null, now),
+      askAgain: whyAskAgain(latestReview(checked), reviewCounts, c.facts, position !== null, now),
       nextReview: nextReview(c.facts, t, scan.generatedAt, now),
       owned: position !== null,
       signal: { buy: c.price !== null && exits.length === 0 && label.conditions.every((x) => x.passed), exits },
-      worthAsking: label.label === "wait" && signals === null && othersMet && score.total + score.claudeCanAdd >= t.buyScore,
+      worthAsking: label.label === "wait" && signals === null && othersMet && score.total + score.aiCanAdd >= t.buyScore,
     };
   });
   companies.sort((a, b) => LABEL_ORDER[a.label] - LABEL_ORDER[b.label] || b.score.total - a.score.total || (a.symbol < b.symbol ? -1 : 1));

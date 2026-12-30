@@ -10,3 +10,6 @@ node_modules.stale-*/
 
 # The original download
 /*.zip
+
+# Your own settings, such as account sizes, saved from the dashboard
+/config.json

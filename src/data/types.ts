@@ -6,7 +6,9 @@
  * estimate of zero, because the hard filters fail closed on missing data.
  */
 
+import type { CoinBar } from "../core/coin-history.ts";
 import type { Bar } from "../core/indicators.ts";
+import type { Query } from "../core/search.ts";
 
 export interface Fundamentals {
   symbol: string;
@@ -233,3 +235,80 @@ export interface MarketDataProvider {
 }
 
 export type { Bar };
+
+/** One coin as the market list knows it, all exchanges together. */
+export interface CoinListing {
+  symbol: string;
+  name: string;
+  price: number | null;
+  /** Value of all coins in circulation, in dollars. */
+  marketCap: number | null;
+  /** Dollars traded in the last 24 hours. */
+  dollarVolume: number | null;
+  categories: string[];
+}
+
+export interface LivePrice {
+  price: number;
+  /** Change over the last 24 hours, in percent. */
+  dayPct: number;
+}
+
+/** The whole crypto market in a few numbers; null when the source did not give one. */
+export interface CryptoMarketNumbers {
+  /** Value of all coins, and of all without Bitcoin and Ethereum, in dollars. */
+  total: number | null;
+  totalMonthPct: number | null;
+  altcoins: number | null;
+  altcoinsMonthPct: number | null;
+  /** Bitcoin's share of the whole market, in percent, and its change over a month in percentage points. */
+  bitcoinShare: number | null;
+  bitcoinShareMonthPoints: number | null;
+}
+
+/** The Fear and Greed index: 0 is extreme fear, 100 extreme greed. */
+export interface CryptoMood {
+  value: number;
+  label: string;
+}
+
+export interface CryptoDataProvider {
+  coinListings(minMarketCap: number): Promise<CoinListing[]>;
+  /** Every coin with a USDT pair on Binance's spot market, and whether it still trades. */
+  usdtPairs(): Promise<Map<string, boolean>>;
+  /** Daily candles, oldest first, the running day included. The last `count`, or everything when it is null. */
+  coinCandles(symbol: string, count: number | null): Promise<CoinBar[]>;
+  /** Of the given coins, or of every pair when it is null. An unknown coin makes the whole request fail. */
+  livePrices(symbols: readonly string[] | null): Promise<Map<string, LivePrice>>;
+  marketNumbers(): Promise<CryptoMarketNumbers>;
+  mood(): Promise<CryptoMood>;
+  /** Headlines whose `relatedSymbols` are the coins' short names, such as BTC. */
+  cryptoNews(): Promise<Headline[]>;
+}
+
+/** A US-listed company found by name; everything else about it stays unread. */
+export interface FoundStock {
+  symbol: string;
+  /** With its exchange, such as NYSE:KO. */
+  providerSymbol: string;
+  name: string;
+  exchange: string;
+}
+
+export interface FoundCoin {
+  symbol: string;
+  /** The data source's own code for it, such as CRYPTO:KASUSD. */
+  providerSymbol: string;
+  name: string;
+  price: number | null;
+}
+
+/** Looks up stocks and coins by a few typed letters. Only those letters are sent. */
+export interface NameSearchProvider {
+  /** The biggest first, the over-the-counter market last. */
+  stocks(query: Query): Promise<FoundStock[]>;
+  /** The biggest first; of several coins with one short name only the biggest. */
+  coins(query: Query): Promise<FoundCoin[]>;
+  /** The price of every coin that trades against USDT on Binance's spot market now. */
+  usdtPrices(): Promise<Map<string, number>>;
+}

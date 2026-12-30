@@ -1,20 +1,21 @@
 /**
- * Claude on the Trends tab, always on request: a review of one company held for
+ * The AIs on the Trends tab, always on request: a review of one company held for
  * months, who that company is connected to (connections.ts), and a weekly summary of
  * what changed across the themes.
  *
- * All follow the rules of the short-term review (deep-analysis.ts): Claude gets the
+ * All follow the rules of the short-term review (deep-analysis.ts): the AI gets the
  * numbers as final, searches for what numbers cannot show, and names a source for
  * every point, which code checks against the pages its searches returned. A serious
  * problem, an insider finding or a "Get out if" point that came true counts only when
  * its source passed that check.
- * Claude never sets a score, a label, a size or a stop; code does, from its answers.
+ * An AI never sets a score, a label, a size or a stop; code does, from its answers.
+ * When both Claude and Codex reviewed a company, `combinedSignals` puts them together.
  */
 
-import type { AskClaude, ClaudeEffort } from "../data/claude-code.ts";
+import { type AiName, aiOf } from "../data/ai.ts";
 import type { CompanyFacts, Headline } from "../data/types.ts";
 import type { CompanyScore, PriceFacts } from "./company-score.ts";
-import { type ClaimedPoint, normalizeUrl, oneOf, POINT_LIST, pointArray, type SourcedPoint, sourceChecker, stringArray } from "./deep-analysis.ts";
+import { type AnalystOptions, type ClaimedPoint, normalizeUrl, oneOf, POINT_LIST, pointArray, type SourcedPoint, sourceChecker, stringArray } from "./deep-analysis.ts";
 import { type ConnectionMap, type ConnectionsInput, findConnections } from "./connections.ts";
 import { FACT_RULES } from "./fact-rules.ts";
 import type { ThemeStage } from "./theme-stage.ts";
@@ -46,6 +47,8 @@ export interface BreakerCheck {
 }
 
 export interface CompanyReview {
+  /** Who made it; absent on reviews saved before Codex was added, which are Claude's (see aiOf). */
+  ai?: AiName;
   /** Null on reviews saved before 2026-12-24. */
   inShort: InShort | null;
   verdict: (typeof VERDICTS)[number];
@@ -55,7 +58,7 @@ export interface CompanyReview {
   upcoming: SourcedPoint[];
   /** Problems bad enough to stay away or sell; empty when none were found. */
   seriousProblems: SourcedPoint[];
-  /** "not_found" also when Claude named an activity but its source did not check out. */
+  /** "not_found" also when the AI named an activity but its source did not check out. */
   insiders: InsiderActivity;
   insiderNote: SourcedPoint | null;
   /** What would prove the idea wrong; the next review checks each of them. */
@@ -77,6 +80,8 @@ export interface SavedCompanyReview {
 }
 
 export interface WeeklySummary {
+  /** Who wrote it; absent on older ones, which are Claude's. */
+  ai?: AiName;
   headline: string;
   /** What changed, theme by theme. */
   changes: SourcedPoint[];
@@ -92,7 +97,7 @@ export interface WeeklySummary {
   writtenAt: number;
 }
 
-/** A point rests on a page only when code found that page among the ones Claude saw. */
+/** A point rests on a page only when code found that page among the ones the AI saw. */
 const backed = (p: SourcedPoint): boolean => p.check === "search" || p.check === "headline";
 
 /** What a review adds to the rules: whether it argues against the company, and what it could prove. */
@@ -106,10 +111,41 @@ export function reviewSignals(review: CompanyReview): { insiders: InsiderActivit
   };
 }
 
-/** The "Get out if" points the next review must check: the newest ones, and any that had come true, so a new list cannot quietly drop it. */
-export function pointsToCheck(review: CompanyReview | null): string[] {
-  if (review === null) return [];
-  return [...new Set([...review.breakerChecks.filter((b) => b.status === "happened").map((b) => b.text), ...review.breakers])];
+/** From calm to alarming; what no source tells is left out. */
+const INSIDERS_BY_WORRY = ["net_buying", "mixed_or_routine", "heavy_selling"] as const;
+
+/** What the reviews that still count add up to. */
+export interface CombinedSignals {
+  /** The more worrying finding when they differ: it earns points, so the careful one wins. */
+  insiders: InsiderActivity;
+  againstIt: boolean;
+  /** Whose review argues against the company. */
+  against: AiName[];
+  seriousProblem: string | null;
+  cameTrue: string | null;
+}
+
+/** Puts the reviews together: a warning from either AI counts as much as one from both. Null without a review. */
+export function combinedSignals(reviews: readonly CompanyReview[]): CombinedSignals | null {
+  if (reviews.length === 0) return null;
+  const all = reviews.map((r) => ({ ai: aiOf(r), ...reviewSignals(r) }));
+  const against = all.filter((s) => s.againstIt).map((s) => s.ai);
+  return {
+    insiders: INSIDERS_BY_WORRY.filter((kind) => all.some((s) => s.insiders === kind)).at(-1) ?? "not_found",
+    againstIt: against.length > 0,
+    against,
+    seriousProblem: all.find((s) => s.seriousProblem !== null)?.seriousProblem ?? null,
+    cameTrue: all.find((s) => s.cameTrue !== null)?.cameTrue ?? null,
+  };
+}
+
+/**
+ * The "Get out if" points the next review must check: the newest ones, and any that had
+ * come true, so a new list cannot quietly drop it. With reviews from both AIs, each of
+ * them checks the points of both.
+ */
+export function pointsToCheck(reviews: readonly CompanyReview[]): string[] {
+  return [...new Set(reviews.flatMap((r) => [...r.breakerChecks.filter((b) => b.status === "happened").map((b) => b.text), ...r.breakers]))];
 }
 
 /** A saved review in today's shape: older ones have no short version and checked no earlier points. */
@@ -286,27 +322,24 @@ const asObject = (value: unknown): Record<string, unknown> => {
   return value as Record<string, unknown>;
 };
 
-/** Claude's answer for every earlier point. One it skipped counts as not checked, never as fine. */
+/** The answer for every earlier point. One it skipped counts as not checked, never as fine. */
 function breakerChecks(value: unknown, earlier: readonly string[], checked: (p: ClaimedPoint) => SourcedPoint): BreakerCheck[] {
   const notes = pointArray(value, "earlier_points");
   const answers = (value as Array<Record<string, unknown>>).map((o, i) => ({ number: o.number, status: oneOf(o.status, POINT_STATUS, "earlier_points"), note: notes[i] as ClaimedPoint }));
   return earlier.map((point, i) => {
     const answer = answers.find((a) => a.number === i + 1);
     return answer === undefined
-      ? { text: point, status: "cannot_tell", note: { text: "Claude gave no answer for this one", source: "data", check: "data" } }
+      ? { text: point, status: "cannot_tell", note: { text: "No answer was given for this one", source: "data", check: "data" } }
       : { text: point, status: answer.status, note: checked(answer.note) };
   });
 }
 
-export interface TrendAnalystOptions {
-  ask: AskClaude;
-  effort: ClaudeEffort;
-  maxWebSearches: number;
+export interface TrendAnalystOptions extends AnalystOptions {
   /** Searches for a company's connections, which run beside its review. */
   connectionSearches: number;
 }
 
-/** Claude's jobs on the Trends tab. */
+/** One AI's jobs on the Trends tab. */
 export class TrendAnalyst {
   readonly #options: TrendAnalystOptions;
 
@@ -315,12 +348,13 @@ export class TrendAnalyst {
   }
 
   async review(input: CompanyReviewInput): Promise<CompanyReview> {
-    const { ask, effort, maxWebSearches } = this.#options;
+    const { ai, ask, model, effort, maxWebSearches } = this.#options;
     const payload = { ...companyPayload(input), max_web_searches: maxWebSearches };
     const answer = await ask({
       system: REVIEW_PROMPT,
       prompt: `Review this company.\n\n${JSON.stringify(payload, null, 2)}`,
       schema: REVIEW_SCHEMA,
+      model,
       effort,
       maxWebSearches,
     });
@@ -338,6 +372,7 @@ export class TrendAnalyst {
     const all = [...positives, ...risks, ...upcoming, ...seriousProblems, ...claims, ...(insiderNote === null ? [] : [insiderNote])];
     const short = asObject(o.in_short);
     return {
+      ai,
       inShort: { whatItDoes: text(short.what_it_does, "what_it_does"), whyYes: text(short.why_yes, "why_yes"), whyNot: text(short.why_not, "why_not"), watch: text(short.watch, "watch") },
       verdict: oneOf(o.verdict, VERDICTS, "verdict"),
       outlook: oneOf(o.outlook, OUTLOOKS, "outlook"),
@@ -360,18 +395,18 @@ export class TrendAnalyst {
   }
 
   connections(input: ConnectionsInput): Promise<ConnectionMap> {
-    const { ask, effort, connectionSearches } = this.#options;
-    return findConnections(ask, { effort, maxWebSearches: connectionSearches }, input);
+    return findConnections({ ...this.#options, maxWebSearches: this.#options.connectionSearches }, input);
   }
 
   async weekly(payload: Record<string, unknown>, asOfDate: string): Promise<WeeklySummary> {
-    const { ask, effort } = this.#options;
+    const { ai, ask, model, effort } = this.#options;
     // Eight themes need more looking up than one company.
     const maxWebSearches = Math.min(10, this.#options.maxWebSearches + 3);
     const answer = await ask({
       system: SUMMARY_PROMPT,
       prompt: `Write this week's summary.\n\n${JSON.stringify({ ...payload, max_web_searches: maxWebSearches }, null, 2)}`,
       schema: SUMMARY_SCHEMA,
+      model,
       effort,
       maxWebSearches,
     });
@@ -380,6 +415,7 @@ export class TrendAnalyst {
     const changes = pointArray(o.changes, "changes").map((p) => checked(p));
     const watch = pointArray(o.watch, "watch").map((p) => checked(p));
     return {
+      ai,
       headline: text(o.headline, "headline"),
       changes,
       watch,

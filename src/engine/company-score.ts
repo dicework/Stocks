@@ -3,7 +3,7 @@
  * price that is not already far ahead of it?
  *
  * Everything is measured from reported figures and completed daily bars. Two parts
- * need reading rather than arithmetic, and come only from a Claude review the owner
+ * need reading rather than arithmetic, and come only from an AI's review the owner
  * asked for: insider and fund activity, and bad news.
  *
  * A part that cannot be measured earns nothing and is counted as "not checked", so a
@@ -103,15 +103,15 @@ export interface ScorePart {
 export interface CompanyScore {
   total: number;
   unchecked: number;
-  /** The unchecked points a Claude review could still add; missing figures are not among them. */
-  claudeCanAdd: number;
+  /** The unchecked points an AI's review could still add; missing figures are not among them. */
+  aiCanAdd: number;
   parts: ScorePart[];
 }
 
-/** What a Claude review adds to the score; null while there is none that still counts. */
+/** What the AIs' reviews add to the score; null while there is none that still counts. */
 export interface ReviewSignals {
   insiders: InsiderActivity;
-  /** Claude argues against the company, or found a serious problem. */
+  /** A review argues against the company, or found a serious problem. */
   againstIt: boolean;
 }
 
@@ -125,8 +125,8 @@ export interface ScoreInput {
 
 /** One measured piece of a part: its share of the part, and how well it did from 0 to 1. Null: not measurable. */
 interface Item {
-  /** Only a Claude review can fill this in. */
-  forClaude?: boolean;
+  /** Only an AI's review can fill this in. */
+  forAi?: boolean;
   share: number;
   value: number | null;
   text: string;
@@ -243,11 +243,11 @@ const INSIDER_VALUE: Record<InsiderActivity, { value: number | null; text: strin
   net_buying: { value: 1, text: "Insiders or big funds have been buying" },
   mixed_or_routine: { value: 0.5, text: "Only mixed or routine trades by insiders and big funds" },
   heavy_selling: { value: 0, text: "Insiders or big funds have been selling heavily" },
-  not_found: { value: null, text: "Claude found no source on insider or fund trades" },
+  not_found: { value: null, text: "The news check found no source on insider or fund trades" },
 };
 
 function insiderItems(review: ReviewSignals | null): Item[] {
-  if (review === null) return [{ share: 1, value: null, text: "Not checked: ask Claude to look it up", forClaude: true }];
+  if (review === null) return [{ share: 1, value: null, text: "Not checked: ask for a news check", forAi: true }];
   return [{ share: 1, ...INSIDER_VALUE[review.insiders] }];
 }
 
@@ -263,8 +263,8 @@ function riskItems(f: CompanyFacts, review: ReviewSignals | null): Item[] {
     {
       share: 0.5,
       value: review === null ? null : review.againstIt ? 0 : 1,
-      text: review === null ? "news not checked: ask Claude" : review.againstIt ? "Claude's review found a reason to stay away" : "Claude's review found no serious problem",
-      forClaude: review === null,
+      text: review === null ? "news not checked yet" : review.againstIt ? "the news check found a reason to stay away" : "the news check found no serious problem",
+      forAi: review === null,
     },
   ];
 }
@@ -303,8 +303,8 @@ export function scoreCompany(input: ScoreInput, config: TrendsConfig): CompanySc
   return {
     total: parts.reduce((acc, p) => acc + p.points, 0),
     unchecked: parts.reduce((acc, p) => acc + p.unchecked, 0),
-    claudeCanAdd: (Object.keys(items) as PartId[]).reduce(
-      (acc, id) => acc + items[id].reduce((sum, i) => sum + (i.forClaude === true ? i.share * config.weights[id] * 100 : 0), 0),
+    aiCanAdd: (Object.keys(items) as PartId[]).reduce(
+      (acc, id) => acc + items[id].reduce((sum, i) => sum + (i.forAi === true ? i.share * config.weights[id] * 100 : 0), 0),
       0,
     ),
     parts,

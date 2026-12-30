@@ -8,7 +8,7 @@ import type { DeepAnalysis, SourcedPoint } from "../engine/deep-analysis.ts";
 import type { PageCheck } from "../engine/source-check.ts";
 import { checkSources, type SourceCheckOptions } from "./check-sources.ts";
 
-const config = { deepAnalysis: DEFAULT_CONFIG.deepAnalysis, news: DEFAULT_CONFIG.news };
+const config = { ai: DEFAULT_CONFIG.ai, deepAnalysis: DEFAULT_CONFIG.deepAnalysis, news: DEFAULT_CONFIG.news };
 
 const point = (text: string, check: SourcedPoint["check"], source = `https://example.com/${encodeURIComponent(text)}`): SourcedPoint => ({
   text,
@@ -109,6 +109,13 @@ describe("checkSources", () => {
     equal(result.standout, true);
     equal(fetched, ["https://news.example.com/sales"]);
     equal(logs, ["Checked Claude's sources: 1 confirmed, 0 not confirmed, 0 unclear, 0 unreadable"]);
+  });
+
+  it("holds each AI's review to its own \"Strong\" setting, and names it", async () => {
+    const strict = { ...config, ai: { ...config.ai, codex: { ...config.ai.codex, standoutMinConviction: 5 } } };
+    const { options, logs } = setup({ config: strict, pages: { "https://news.example.com/sales": PAGE } });
+    equal([(await checkSources(review(), options)).standout, (await checkSources(review({ ai: "codex" }), options)).standout], [true, false]);
+    equal(logs[1]?.startsWith("Checked Codex's sources"), true);
   });
 
   it("asks Jev about the event only: the claim's figures are masked and the question is the page question", async () => {

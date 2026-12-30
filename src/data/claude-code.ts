@@ -13,25 +13,11 @@
  * reads, stores or passes on the sign-in.
  */
 
-import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
-export const CLAUDE_MODEL = "claude-opus-5-6";
-
-export type ClaudeEffort = "low" | "medium" | "high" | "xhigh" | "max";
-
-export interface ClaudeRequest {
-  system: string;
-  prompt: string;
-  /** JSON Schema the answer must match. */
-  schema: Record<string, unknown>;
-  effort: ClaudeEffort;
-  /** Told to Claude in the prompt by the caller; here it only sets the turn limit that stops a runaway run. */
-  maxWebSearches: number;
-  onSearch?: (query: string) => void;
-}
+import { type AiAnswer, type AiRequest, RUN_TIMEOUT_MS, runJsonLines, type RunOptions } from "./ai.ts";
 
 /** How much of the plan's limits is used, in percent, as Claude Code last reported it. */
 export interface PlanUsage {
@@ -42,29 +28,14 @@ export interface PlanUsage {
   readAt: number;
 }
 
-export interface ClaudeAnswer {
-  /** The structured answer; the caller still validates it. */
-  output: unknown;
-  model: string;
-  /** What it searched for, in order. */
-  queries: string[];
-  /** Every page address its searches returned. */
-  pages: string[];
-  /** What the tokens would cost at API list prices. Nothing is charged for a run on a plan. */
-  listPriceUsd: number;
-}
-
-/** Asks Claude one question. Replaced by a stand-in in tests. */
-export type AskClaude = (request: ClaudeRequest) => Promise<ClaudeAnswer>;
-
 // --------------------------------------------------------------------------
 // Finding the program
 // --------------------------------------------------------------------------
 
 export const NOT_INSTALLED =
-  "Claude Code was not found on this computer. Install it from claude.com/claude-code, run claude once in a terminal and sign in with your Claude plan.";
+  "Claude Code was not found on this computer. Install it from claude.com/claude-code, then log in here.";
 const NOT_SIGNED_IN =
-  "Claude Code is not signed in to a Claude plan. Open a terminal, run claude, type /login and sign in with your Claude account.";
+  "Claude is not signed in to a Claude plan. Log in with the Claude button at the top of the page.";
 
 /** Where the `claude` program is, or null. CLAUDE_CODE_PATH overrides the search. */
 export function findClaude(env: NodeJS.ProcessEnv = process.env, home: string = homedir(), exists: (path: string) => boolean = existsSync): string | null {
@@ -125,14 +96,14 @@ export interface RunState {
   output: unknown;
   queries: string[];
   pages: string[];
-  listPriceUsd: number;
+  listPriceUsd: number | null;
   usage: PlanUsage | null;
   finished: boolean;
   error: string | null;
 }
 
 export function newRun(): RunState {
-  return { model: null, output: undefined, queries: [], pages: [], listPriceUsd: 0, usage: null, finished: false, error: null };
+  return { model: null, output: undefined, queries: [], pages: [], listPriceUsd: null, usage: null, finished: false, error: null };
 }
 
 const percent = (window: unknown): number | null =>
@@ -142,6 +113,9 @@ const percent = (window: unknown): number | null =>
 export function explainError(text: string): string {
   if (/not logged in|login expired|run \/login|authentication|oauth token/i.test(text)) return NOT_SIGNED_IN;
   if (/unknown option/i.test(text)) return "This version of Claude Code is too old for the app. Run claude update in a terminal, then try again.";
+  if (/selected model|model .*(not exist|not available|not have access)/i.test(text)) {
+    return "Your Claude plan or your version of Claude Code does not offer the chosen model. Press Claude at the top of the page and choose another one under Advanced.";
+  }
   if (/(session|usage|weekly|5-hour|opus) limit|limit reached|rate.?limit/i.test(text)) {
     return `Your Claude plan's limit is used up for now (${text.trim().slice(0, 200)}). Try again after it resets.`;
   }
@@ -156,7 +130,7 @@ export function readEvent(run: RunState, event: unknown, now: number): void {
     if (typeof event.model === "string") run.model = event.model;
     const source = typeof event.apiKeySource === "string" ? event.apiKeySource : "none";
     if (source !== "none" && !/oauth/i.test(source)) {
-      run.error = `Stopped: Claude Code wanted to use an API key (${source}) instead of your Claude plan. Sign in to the plan with /login in Claude Code.`;
+      run.error = `Stopped: Claude Code wanted to use an API key (${source}) instead of your Claude plan. Log in with the Claude button at the top of the page.`;
     }
     return;
   }
@@ -214,10 +188,8 @@ export function planUsage(): PlanUsage | null {
   return lastUsage;
 }
 
-const RUN_TIMEOUT_MS = 10 * 60_000;
-
 /** The command line: one question, one structured answer, web search and nothing else. */
-export function claudeArguments(request: ClaudeRequest): string[] {
+export function claudeArguments(request: AiRequest): string[] {
   return [
     "-p",
     "--output-format", "stream-json", "--verbose",
@@ -230,90 +202,45 @@ export function claudeArguments(request: ClaudeRequest): string[] {
     "--safe-mode",
     "--disable-slash-commands",
     "--no-session-persistence",
-    "--model", CLAUDE_MODEL,
+    "--model", request.model,
     "--effort", request.effort,
     // Each search is a turn; the rest leaves room for thinking and the answer.
     "--max-turns", String(request.maxWebSearches * 2 + 6),
-    "--system-prompt", request.system,
+    "--system-prompt", `${request.system}\n\nUse the "standard" mode of your web search tool.`,
     "--json-schema", JSON.stringify(request.schema),
   ];
 }
 
-export interface RunOptions {
-  /** The program, and arguments placed before the app's own; tests run a stand-in this way. */
-  command?: { file: string; args: string[] };
-  timeoutMs?: number;
-}
-
 /** Asks Claude one question on the owner's plan. Rejects with a message fit for the dashboard. */
-export function askClaude(request: ClaudeRequest, options: RunOptions = {}): Promise<ClaudeAnswer> {
+export async function askClaude(request: AiRequest, options: RunOptions = {}): Promise<AiAnswer> {
   const file = options.command?.file ?? findClaude();
-  if (file === null) return Promise.reject(new Error(NOT_INSTALLED));
+  if (file === null) throw new Error(NOT_INSTALLED);
 
-  return new Promise((resolve, reject) => {
-    const run = newRun();
-    const child: ChildProcess = spawn(file, [...(options.command?.args ?? []), ...claudeArguments(request)], {
-      cwd: workFolder(),
-      env: subscriptionEnv(process.env),
-      stdio: ["pipe", "pipe", "pipe"],
-      windowsHide: true,
-    });
-
-    let settled = false;
-    const settle = (error: Error | null): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (run.usage !== null) lastUsage = run.usage;
-      if (error !== null) {
-        child.kill();
-        reject(error);
-        return;
-      }
-      resolve({ output: run.output, model: run.model ?? CLAUDE_MODEL, queries: run.queries, pages: run.pages, listPriceUsd: run.listPriceUsd });
-    };
-    const timer = setTimeout(() => settle(new Error("Claude took too long to answer; try again")), options.timeoutMs ?? RUN_TIMEOUT_MS);
-
-    let rest = "";
-    let errors = "";
-    const readLine = (line: string): void => {
-      if (line.trim() === "") return;
-      let event: unknown;
-      try {
-        event = JSON.parse(line);
-      } catch {
-        return; // Not an event; the program may print notices.
-      }
-      const searches = run.queries.length;
-      readEvent(run, event, Date.now());
-      for (const query of run.queries.slice(searches)) request.onSearch?.(query);
-      // An API key in use must stop before it is billed, not once the run is over.
-      if (run.error !== null && !run.finished) settle(new Error(run.error));
-    };
-
-    child.stdout?.setEncoding("utf8");
-    child.stdout?.on("data", (chunk: string) => {
-      const lines = (rest + chunk).split("\n");
-      rest = lines.pop() ?? "";
-      for (const line of lines) readLine(line);
-    });
-    child.stderr?.setEncoding("utf8");
-    child.stderr?.on("data", (chunk: string) => {
-      errors = (errors + chunk).slice(-4000);
-    });
-    child.on("error", (error) => settle(new Error(`Claude Code could not be started: ${error.message}`)));
-    child.on("close", () => {
-      readLine(rest);
-      if (run.error !== null) settle(new Error(run.error));
-      else if (!run.finished) settle(new Error(explainError(errors)));
-      else if (run.output === undefined) settle(new Error("Claude finished without an answer; try again"));
-      else settle(null);
-    });
-
-    // The program may exit before reading everything; its own error is the one to report.
-    child.stdin?.on("error", () => undefined);
-    child.stdin?.end(request.prompt);
-  });
+  const run = newRun();
+  try {
+    const errors = await runJsonLines(
+      {
+        file,
+        args: [...(options.command?.args ?? []), ...claudeArguments(request)],
+        cwd: workFolder(),
+        env: subscriptionEnv(process.env),
+        input: request.prompt,
+        timeoutMs: options.timeoutMs ?? RUN_TIMEOUT_MS,
+        title: "Claude",
+      },
+      (event) => {
+        readEvent(run, event, Date.now());
+        // An API key in use must stop before it is billed, not once the run is over.
+        return run.error !== null && !run.finished ? new Error(run.error) : null;
+      },
+    );
+    if (run.error !== null) throw new Error(run.error);
+    if (!run.finished) throw new Error(explainError(errors));
+    if (run.output === undefined) throw new Error("Claude finished without an answer; try again");
+    return { output: run.output, model: run.model ?? request.model, queries: run.queries, pages: run.pages, listPriceUsd: run.listPriceUsd };
+  } finally {
+    if (run.usage !== null) lastUsage = run.usage;
+  }
 }
 
 // --------------------------------------------------------------------------
@@ -328,32 +255,10 @@ export function describeSignIn(output: string): string {
   } catch {
     throw new Error(explainError(output));
   }
-  if (!isObject(status) || status.loggedIn !== true) throw new Error(NOT_SIGNED_IN);
+  if (!isObject(status) || status.loggedIn !== true) throw new Error("Claude is not signed in.");
   if (status.authMethod !== "claude.ai" && status.authMethod !== "oauth_token") {
-    throw new Error("Claude Code is signed in with an API account, not a Claude plan. Run claude in a terminal, type /login and choose your Claude account.");
+    throw new Error("Claude Code is signed in with an API account, not a Claude plan. Log in with your Claude account.");
   }
   const plan = typeof status.subscriptionType === "string" ? status.subscriptionType : null;
   return plan === null ? "Signed in with your Claude account" : `Signed in with your Claude plan (${plan})`;
-}
-
-/** Checks the sign-in without asking Claude anything, so it uses none of the plan. */
-export function checkSignIn(): Promise<string> {
-  const file = findClaude();
-  if (file === null) return Promise.reject(new Error(NOT_INSTALLED));
-  return new Promise((resolve, reject) => {
-    const child = spawn(file, ["auth", "status"], { cwd: workFolder(), env: subscriptionEnv(process.env), windowsHide: true, timeout: 30_000 });
-    let output = "";
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => {
-      output += chunk;
-    });
-    child.on("error", (error) => reject(new Error(`Claude Code could not be started: ${error.message}`)));
-    child.on("close", () => {
-      try {
-        resolve(describeSignIn(output));
-      } catch (error) {
-        reject(error);
-      }
-    });
-  });
 }

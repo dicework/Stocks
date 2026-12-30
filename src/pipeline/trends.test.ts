@@ -7,7 +7,7 @@ import type { CompanyFacts } from "../data/types.ts";
 import type { CompanyReview, SavedCompanyReview } from "../engine/trend-review.ts";
 import { daily, facts, price, SESSION_ZERO } from "../engine/trend-testing.ts";
 import { confirmBuy, emptyPortfolio, type Portfolio } from "../portfolio/portfolio.ts";
-import { accountRoom, type CompanyView, emptyTrendLog, evaluateTrends, matchesHistory, runTrendScan, stopHitOn, trendPlan, type TrendScan, type TrendView, updateTrendLog, weeklyPayload, whyAskAgain } from "./trends.ts";
+import { accountRoom, type CompanyView, emptyTrendLog, evaluateTrends, matchesHistory, reviewsToFollowUp, runTrendScan, stopHitOn, trendPlan, type TrendScan, type TrendView, updateTrendLog, weeklyPayload, whyAskAgain } from "./trends.ts";
 
 const T = DEFAULT_CONFIG.trends;
 const DAY = 86_400_000;
@@ -60,7 +60,7 @@ describe("whyAskAgain", () => {
   });
 
   it("asks for a first look only at a company the owner holds", () => {
-    equal([whyAskAgain(null, false, facts(), false, NOW), whyAskAgain(null, false, facts(), true, NOW)], [null, "Claude has not read its news yet"]);
+    equal([whyAskAgain(null, false, facts(), false, NOW), whyAskAgain(null, false, facts(), true, NOW)], [null, "its news has not been checked yet"]);
   });
 
   it("sells a held company, and stops the Buy, when a proven point came true", () => {
@@ -103,23 +103,43 @@ describe("evaluateTrends", () => {
     const bad = review({ verdict: "argues_against" });
     equal(mu(evaluate(scan(), [bad])).label, "wait");
     const later = mu(evaluate(scan(), [bad], empty, NOW + 31 * DAY));
-    equal([later.label, later.reviewCounts, later.review !== null], ["buy", false, true]);
+    equal([later.label, later.reviewCounts, later.reviews.length], ["buy", false, 1]);
     equal(mu(evaluate(scan(), [bad, review({ insiders: "net_buying" }, NOW + 1)], empty, NOW + 2)).score.total, 100);
+  });
+
+  it("puts the newest review of each AI together, and a warning from either one holds back a Buy", () => {
+    const calm = review({ insiders: "net_buying" }, NOW - DAY);
+    const codex = (over: Partial<CompanyReview>, at = NOW): SavedCompanyReview => review({ ai: "codex", ...over }, at);
+    const agreed = mu(evaluate(scan(), [calm, codex({ insiders: "net_buying" })]));
+    equal([agreed.label, agreed.score.total, agreed.reviews.map((r) => r.review.ai ?? "claude")], ["buy", 100, ["claude", "codex"]]);
+    const objected = mu(evaluate(scan(), [calm, codex({ verdict: "argues_against" })]));
+    equal([objected.label, objected.reasons], ["wait", ["Codex's review argues against it"]]);
+    // An old objection stops counting on its own, while the other AI's newer review goes on.
+    equal(mu(evaluate(scan(), [review({}, NOW + 20 * DAY), codex({ verdict: "argues_against" })], empty, NOW + 31 * DAY)).label, "buy");
+  });
+
+  it("has the next review follow up the points that still count, or else the last ones", () => {
+    const reviews = (claudeCounts: boolean, codexCounts: boolean) => [
+      { review: review({ summary: "claude" }, 1).review, counts: claudeCounts },
+      { review: review({ ai: "codex", summary: "codex" }, 2).review, counts: codexCounts },
+    ];
+    const who = (list: ReturnType<typeof reviews>) => reviewsToFollowUp(list).map((r) => r.summary);
+    equal([who(reviews(true, true)), who(reviews(true, false)), who(reviews(false, false)), who([])], [["claude", "codex"], ["claude"], ["codex"], []]);
   });
 
   it("does not promise that a review can make up for missing figures", () => {
     // The 25 growth points are unknown. Only the score is missing, but the best review adds 15 and leaves it under 70.
     const c = mu(evaluate(scan({ companies: { MU: { salesGrowthQuarterPct: null, salesGrowthPriorQuarterPct: null, shareCountGrowthPct: 10, operatingMarginPct: 0 } } })));
     equal(c.conditions.filter((x) => !x.passed).length, 1);
-    equal([c.label, c.score.claudeCanAdd, c.score.unchecked], ["wait", 15, 40]);
-    equal([c.score.total + c.score.unchecked >= T.buyScore, c.score.total + c.score.claudeCanAdd >= T.buyScore, c.worthAsking], [true, false, false]);
+    equal([c.label, c.score.aiCanAdd, c.score.unchecked], ["wait", 15, 40]);
+    equal([c.score.total + c.score.unchecked >= T.buyScore, c.score.total + c.score.aiCanAdd >= T.buyScore, c.worthAsking], [true, false, false]);
   });
 
-  it("points out a company that only lacks what Claude could check", () => {
+  it("points out a company that only lacks what a review could check", () => {
     // Three quarters of the growth points gone: 85 becomes 66.
     const s = scan({ companies: { MU: { salesGrowthQuarterPct: 30, salesGrowthPriorQuarterPct: 45 } } });
     const c = mu(evaluate(s));
-    equal([c.label, c.worthAsking, c.score.total + c.score.claudeCanAdd >= T.buyScore], ["wait", true, true]);
+    equal([c.label, c.worthAsking, c.score.total + c.score.aiCanAdd >= T.buyScore], ["wait", true, true]);
     equal(mu(evaluate(s, [review()])).worthAsking, false);
     equal(mu(evaluate(scan({ companies: { MU: { ...s.companies[0]?.facts, earningsDate: null } } }))).worthAsking, false);
   });

@@ -5,7 +5,7 @@
  * dashboard showed. Positions are then advanced against real daily bars with the
  * same conservative fill rules the backtest uses. Unlike a backtest, nothing here
  * can be contaminated by hindsight, because the signal was recorded before the
- * outcome existed. That makes it the only honest test of the Jev and Claude layers.
+ * outcome existed. That makes it the only honest test of the Jev, Claude and Codex layers.
  *
  * Advancing is a pure function of the stored plan and the bars after the signal,
  * so re-running it on the same data always gives the same journal.
@@ -15,6 +15,7 @@ import type { AppConfig } from "../config.ts";
 import { type ExitReason, nightsHeld, settleLong, simulateEntry, simulateExit } from "../core/fills.ts";
 import type { Bar } from "../core/indicators.ts";
 import type { ClosedTrade, EquityPoint } from "../core/metrics.ts";
+import type { AiName } from "../data/ai.ts";
 import type { SetupType } from "../engine/technical.ts";
 
 export interface SignalContext {
@@ -27,8 +28,12 @@ export interface SignalContext {
    * and are left out of the comparison: they answered different questions.
    */
   jevNews: "flagged" | "clear" | "no_headlines" | null;
+  /** What Claude's review for the same scan said; null without one. */
   deepVerdict: string | null;
   deepConviction: number | null;
+  /** The same for Codex; absent on trades from before it was added. */
+  codexVerdict?: string | null;
+  codexConviction?: number | null;
 }
 
 export type PositionStatus = "pending" | "open" | "closed" | "cancelled";
@@ -215,7 +220,7 @@ export function equityCurve(journal: Journal): EquityPoint[] {
 }
 
 export interface LayerComparison {
-  layer: "jev" | "deep";
+  layer: "jev" | AiName;
   group: string;
   trades: number;
   meanR: number;
@@ -229,8 +234,8 @@ export interface LayerComparison {
  */
 export function compareLayers(journal: Journal): LayerComparison[] {
   const closed = journal.positions.filter((p) => p.status === "closed" && p.r !== null);
-  const groups = new Map<string, { layer: "jev" | "deep"; group: string; rs: number[] }>();
-  const push = (layer: "jev" | "deep", group: string | null, r: number): void => {
+  const groups = new Map<string, { layer: LayerComparison["layer"]; group: string; rs: number[] }>();
+  const push = (layer: LayerComparison["layer"], group: string | null, r: number): void => {
     if (group === null) return;
     const key = `${layer}:${group}`;
     const entry = groups.get(key) ?? { layer, group, rs: [] };
@@ -240,7 +245,8 @@ export function compareLayers(journal: Journal): LayerComparison[] {
   for (const p of closed) {
     const r = p.r as number;
     push("jev", p.context.jevNews ?? null, r);
-    push("deep", p.context.deepVerdict, r);
+    push("claude", p.context.deepVerdict, r);
+    push("codex", p.context.codexVerdict ?? null, r);
   }
   return [...groups.values()].map(({ layer, group, rs }) => ({
     layer,

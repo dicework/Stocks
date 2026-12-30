@@ -1,5 +1,5 @@
 /**
- * Reads the page behind every news point of a Claude review and records whether it
+ * Reads the page behind every news point of a review and records whether it
  * says what the point claims (the I/O half of engine/source-check.ts).
  *
  * Only points citing a page the review's searches returned ("search") or one of the
@@ -12,6 +12,7 @@
  */
 
 import type { AppConfig } from "../config.ts";
+import { AI_TITLES, aiOf } from "../data/ai.ts";
 import { fetchPageText } from "../data/pages.ts";
 import type { JevClient } from "../data/jev.ts";
 import type { Headline, MarketDataProvider } from "../data/types.ts";
@@ -26,7 +27,7 @@ export interface SourceCheckOptions {
   provider: Pick<MarketDataProvider, "articleText">;
   /** Null when there is no Jev key: nothing is checked. */
   jev: Pick<JevClient, "systemOne"> | null;
-  config: Pick<AppConfig, "deepAnalysis" | "news">;
+  config: Pick<AppConfig, "ai" | "deepAnalysis" | "news">;
   log: (message: string) => void;
   /** For tests; defaults to fetching the page over the network. */
   fetchPage?: (url: string) => Promise<string | null>;
@@ -42,11 +43,12 @@ const isPageBacked = (p: SourcedPoint): boolean => p.check === "search" || p.che
  */
 export async function checkSources(review: DeepAnalysis, options: SourceCheckOptions): Promise<DeepAnalysis> {
   const { jev, config, log } = options;
+  const name = AI_TITLES[aiOf(review)];
   const points = [...review.catalysts, ...review.risks, ...review.upcomingEvents];
-  const minConviction = config.deepAnalysis.standoutMinConviction;
+  const minConviction = config.ai[aiOf(review)].standoutMinConviction;
   if (jev === null) {
     const unchecked = judgePage(null, [], thresholds(config));
-    if (points.some(isPageBacked)) log("Jev is off, so the pages Claude cites were not read to see whether they say what it claims");
+    if (points.some(isPageBacked)) log(`Jev is off, so the pages ${name} cites were not read to see whether they say what it claims`);
     return withPageChecks(review, points.map((p) => (isPageBacked(p) ? unchecked : null)), minConviction);
   }
 
@@ -76,7 +78,7 @@ export async function checkSources(review: DeepAnalysis, options: SourceCheckOpt
   if (checked.length > 0) {
     const count = (status: PageCheck["status"]): number => checked.filter((c) => c.status === status).length;
     log(
-      `Checked Claude's sources: ${count("confirmed")} confirmed, ${count("not-confirmed")} not confirmed, ` +
+      `Checked ${name}'s sources: ${count("confirmed")} confirmed, ${count("not-confirmed")} not confirmed, ` +
         `${count("unclear")} unclear, ${count("unreadable")} unreadable`,
     );
   }

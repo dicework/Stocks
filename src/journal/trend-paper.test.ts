@@ -125,7 +125,7 @@ function view(companies: Array<Partial<CompanyView> & { symbol: string }>): Tren
 const scan = (regime: "healthy" | "defensive" = "healthy"): TrendScan => ({ market: { regime } }) as TrendScan;
 
 describe("placeOrders", () => {
-  const score = (total: number) => ({ total, unchecked: 0, claudeCanAdd: 0, parts: [] });
+  const score = (total: number) => ({ total, unchecked: 0, aiCanAdd: 0, parts: [] });
   it("takes the best scores first, within the limit per theme", () => {
     const paper = placeOrders(started([]), view(["A", "B", "C", "D"].map((symbol, i) => ({ symbol, score: score(70 + i) }))), scan(), free, PLACED);
     equal(paper.orders.map((o) => o.symbol), ["D", "C", "B"]);

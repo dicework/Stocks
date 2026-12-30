@@ -1,5 +1,5 @@
 /**
- * What the Trends tab does: scan, Claude's reviews and weekly summary, and the owner's
+ * What the Trends tab does: scan, the AIs' reviews and weekly summary, and the owner's
  * positions there. The rules live in engine/ and pipeline/trends.ts; this file loads,
  * saves and puts them in order.
  *
@@ -9,18 +9,21 @@
 
 import type { AppConfig } from "./config.ts";
 import type { Bar } from "./core/indicators.ts";
+import { AI_TITLES, aiList } from "./data/ai.ts";
 import type { Headline, MarketDataProvider } from "./data/types.ts";
 import { type Connection, CONNECTION_KINDS, type ConnectionMap, followedAs, newestConnections, type SavedConnections } from "./engine/connections.ts";
 import { selectHeadlines } from "./engine/headlines.ts";
-import { type CompanyReview, currentShape, pointsToCheck, type SavedCompanyReview, type TrendAnalyst, type WeeklySummary } from "./engine/trend-review.ts";
+import { type CompanyReview, type CompanyReviewInput, currentShape, pointsToCheck, type SavedCompanyReview, type WeeklySummary } from "./engine/trend-review.ts";
 import { driverOf, reliable, WORLD_RULES, type WorldCompany, type WorldLine, worldLines } from "./engine/world-rules.ts";
 import { advancePaper, fitPaper, type Indexes, observeLabels, paperReport, placeOrders, startPaper, type TrendPaper } from "./journal/trend-paper.ts";
+import { type AiClient, type Answers, askEach, askFirst } from "./pipeline/ask-ais.ts";
 import { newYorkDate } from "./pipeline/scan.ts";
 import {
   type CompanyView,
   emptyTrendLog,
   evaluateTrends,
   LABEL_NAMES,
+  reviewsToFollowUp,
   runTrendScan,
   TREND_SCAN_VERSION,
   type TrendLog,
@@ -65,6 +68,12 @@ function evaluate(scan: TrendScan, config: AppConfig, now: number): TrendView {
   return evaluateTrends(scan, loadTrendReviews(), loadTrendPortfolio(config), config, now);
 }
 
+/** Every company of the latest scan as the tab shows it now; empty before the first scan. */
+export function trendCompanies(config: AppConfig, now: number = Date.now()): TrendView["companies"] {
+  const scan = loadTrendScan();
+  return scan === null ? [] : evaluate(scan, config, now).companies;
+}
+
 /** Works the labels out again and notes what changed. */
 function noteChanges(scan: TrendScan, config: AppConfig, now: number): TrendView {
   const view = evaluate(scan, config, now);
@@ -99,12 +108,12 @@ export async function runTrendsScan(config: AppConfig, provider: TrendProvider, 
   return view;
 }
 
-/** Looks a company's connections up unless a recent map exists. A failure is reported; it must not cost the owner the review. */
-async function updateConnections(c: CompanyView, theme: string | null, analyst: TrendAnalyst, config: AppConfig, log: (message: string) => void): Promise<void> {
+/** Looks a company's connections up unless a recent map exists. One answer is enough, so only one AI does it. A failure is reported; it must not cost the owner the review. */
+async function updateConnections(c: CompanyView, theme: string | null, ais: readonly AiClient[], config: AppConfig, log: (message: string) => void): Promise<void> {
   const known = newestConnections(loadConnections()).get(c.symbol);
   if (known !== undefined && Date.now() - known.foundAt < config.trends.connections.refreshEveryDays * DAY) return;
   try {
-    const map = await analyst.connections({ facts: c.facts, theme, reviewDate: newYorkDate(Date.now()) });
+    const map = await askFirst(ais, (ai) => ai.trends.connections({ facts: c.facts, theme, reviewDate: newYorkDate(Date.now()) }), log);
     writeJsonAtomic(paths.trendConnections, { connections: [...loadConnections(), { symbol: c.symbol, map }] });
     log(`${c.symbol}: ${CONNECTION_KINDS.reduce((n, k) => n + map.links[k].length, 0)} connections found`);
   } catch (error) {
@@ -112,14 +121,14 @@ async function updateConnections(c: CompanyView, theme: string | null, analyst: 
   }
 }
 
-/** Claude's review of one company, on request, and its connections when they are due. It is kept for good and shapes the label for as long as Settings says. */
+/** A review of one company by each of `ais`, on request, and its connections when they are due. They are kept for good and shape the label for as long as Settings says. */
 export async function reviewCompany(
   symbol: string,
-  analyst: TrendAnalyst,
+  ais: readonly AiClient[],
   provider: Pick<MarketDataProvider, "headlines">,
   config: AppConfig,
   log: (message: string) => void,
-): Promise<CompanyReview> {
+): Promise<Answers<CompanyReview>> {
   const scan = requireScan();
   const company = evaluate(scan, config, Date.now());
   const c = company.companies.find((x) => x.symbol === symbol);
@@ -130,13 +139,13 @@ export async function reviewCompany(
   try {
     headlines = selectHeadlines(await provider.headlines(providerSymbol), providerSymbol, Date.now(), { lookbackDays: config.trends.newsLookbackDays, maxHeadlines: MAX_HEADLINES });
   } catch (error) {
-    log(`Could not load headlines (${error instanceof Error ? error.message : String(error)}); Claude will search without them`);
+    log(`Could not load headlines (${error instanceof Error ? error.message : String(error)}); the news check goes on without them`);
   }
 
-  log(`Claude is researching ${symbol}`);
+  log(`${aiList(ais.map((a) => a.name))} ${ais.length === 1 ? "is" : "are"} researching ${symbol}`);
   const theme = company.themes.find((t) => t.id === c.theme) ?? null;
-  const connections = updateConnections(c, theme?.name ?? null, analyst, config, log);
-  const review = await analyst.review({
+  const connections = updateConnections(c, theme?.name ?? null, ais, config, log);
+  const question: CompanyReviewInput = {
     facts: c.facts,
     price: c.price,
     score: c.score,
@@ -144,13 +153,14 @@ export async function reviewCompany(
     reasons: c.reasons,
     theme: theme === null ? null : { name: theme.name, stage: theme },
     headlines,
-    earlierPoints: pointsToCheck(c.review),
+    earlierPoints: pointsToCheck(reviewsToFollowUp(c.reviews)),
     dataAsOfDate: scan.asOfDate,
     reviewDate: newYorkDate(Date.now()),
-  });
+  };
+  const result = await askEach(ais, (ai) => ai.trends.review(question));
   await connections;
-  // Read again now that nothing is awaited, so nothing saved meanwhile is lost.
-  writeJsonAtomic(paths.trendReviews, { reviews: [...loadTrendReviews(), { symbol, review }] });
+  // Saved together, so the label never moves on half of the answers. Read again now that nothing is awaited, so nothing saved meanwhile is lost.
+  writeJsonAtomic(paths.trendReviews, { reviews: [...loadTrendReviews(), ...result.answers.map((review) => ({ symbol, review }))] });
 
   const now = Date.now();
   const latest = requireScan();
@@ -160,15 +170,17 @@ export async function reviewCompany(
   if (paper !== null && now - latest.generatedAt < DAY) writeJsonAtomic(paths.trendPaper, observeLabels(placeOrders(fitPaper(paper, config.trends.equity), view, latest, config, now), view, now));
   const after = view.companies.find((x) => x.symbol === symbol);
   if (after !== undefined) log(`${symbol}: ${LABEL_NAMES[after.label]}, score ${after.score.total.toFixed(0)}`);
-  return review;
+  for (const f of result.failed) log(`${AI_TITLES[f.ai]} gave no answer: ${f.message}`);
+  return result;
 }
 
-/** Claude's one-page summary of the week, on request. */
-export async function writeSummary(analyst: TrendAnalyst, config: AppConfig, log: (message: string) => void): Promise<WeeklySummary> {
+/** The one-page summary of the week, on request. One is enough, so only one AI writes it. */
+export async function writeSummary(ais: readonly AiClient[], config: AppConfig, log: (message: string) => void): Promise<WeeklySummary> {
   const scan = requireScan();
   const now = Date.now();
-  log("Claude is looking up what moved the themes this week");
-  const summary = await analyst.weekly(weeklyPayload(scan, evaluate(scan, config, now), loadTrendLog(), now), scan.asOfDate);
+  log("Looking up what moved the themes this week");
+  const payload = weeklyPayload(scan, evaluate(scan, config, now), loadTrendLog(), now);
+  const summary = await askFirst(ais, (ai) => ai.trends.weekly(payload, scan.asOfDate), log);
   writeJsonAtomic(paths.trendSummaries, { summaries: [...loadSummaries(), summary].slice(-MAX_SUMMARIES) });
   log("The weekly summary is ready");
   return summary;

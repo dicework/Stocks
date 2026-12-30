@@ -17,10 +17,15 @@ describe("scanSettingsKey", () => {
     equal([changed(correctionRules, "momentum"), changed(correctionRules, "dip")], [false, true]);
   });
 
-  it("ignores Claude's and the MT5 link's settings, which never change a list", () => {
-    const claude = { deepAnalysis: { ...DEFAULT_CONFIG.deepAnalysis, effort: "max" as const } };
+  it("ignores the AIs' and the MT5 link's settings, which never change a list", () => {
+    const claude = { ai: { ...DEFAULT_CONFIG.ai, claude: { ...DEFAULT_CONFIG.ai.claude, effort: "high" as const } } };
     const mt5 = { mt5: { ...DEFAULT_CONFIG.mt5, pollSeconds: 10 } };
     for (const strategy of ["momentum", "dip"] as const) equal([changed(claude, strategy), changed(mt5, strategy)], [false, false]);
+  });
+
+  it("ignores the search field's settings, so changing them asks for no new scan", () => {
+    const search = { search: { ...DEFAULT_CONFIG.search, maxResults: 12 } };
+    for (const strategy of ["momentum", "dip"] as const) equal(changed(search, strategy), false);
   });
 
   it("changes with shared settings both lists use", () => {
@@ -109,6 +114,23 @@ describe("trends", () => {
     throwsMatching(() => validateConfig(withTrends({ riskPerTradePct: 5 })), /riskPerTradePct/);
     throwsMatching(() => validateConfig(withTrends({ maxPerTheme: 1.5 })), /whole number/);
     throwsMatching(() => validateConfig(withTrends({ minStopPct: 30 })), /minStopPct/);
-    throwsMatching(() => validateConfig(withTrends({ maxWebSearches: 0 })), /maxWebSearches/);
+    const withCodex = (over: object) => ({ ...DEFAULT_CONFIG, ai: { ...DEFAULT_CONFIG.ai, codex: { ...DEFAULT_CONFIG.ai.codex, ...over } } });
+    throwsMatching(() => validateConfig(withCodex({ maxWebSearches: 0 })), /ai\.codex\.maxWebSearches/);
+    throwsMatching(() => validateConfig(withCodex({ effort: "max" })), /ai\.codex\.effort/);
+    // It ends up on a program's command line.
+    throwsMatching(() => validateConfig(withCodex({ model: "--sandbox" })), /ai\.codex\.model/);
+  });
+});
+
+describe("The search field's settings", () => {
+  const withSearch = (patch: Partial<AppConfig["search"]>): AppConfig => ({ ...DEFAULT_CONFIG, search: { ...DEFAULT_CONFIG.search, ...patch } });
+
+  it("keep at least one place for each kind of result and never ask outside after one letter", () => {
+    validateConfig(withSearch({ maxResults: 2, outsidePlaces: 1 }));
+    throwsMatching(() => validateConfig(withSearch({ outsidePlaces: 8 })), /search\.outsidePlaces/);
+    throwsMatching(() => validateConfig(withSearch({ outsidePlaces: 0 })), /search\.outsidePlaces/);
+    throwsMatching(() => validateConfig(withSearch({ minLetters: 1 })), /search\.minLetters/);
+    throwsMatching(() => validateConfig(withSearch({ pauseMs: 0 })), /search\.pauseMs/);
+    throwsMatching(() => validateConfig(withSearch({ maxCoinPriceGapPct: Number.NaN })), /search\.maxCoinPriceGapPct/);
   });
 });

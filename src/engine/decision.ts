@@ -6,12 +6,13 @@
  *   avoid  - fails a rule that matters; here is which one.
  *
  * The rules are deterministic and ordered, and every answer carries the reasons
- * that produced it. Jev's news flags only move a candidate when config says so. Claude runs
- * on demand, after the scan, and is layered on top by `applyDeepAnalysis`: it can
+ * that produced it. Jev's news flags only move a candidate when config says so. Claude and
+ * Codex run on demand, after the scan, and are layered on top by `applyReviews`: they can
  * only take a stock off the buy list by pointing to a specific problem.
  */
 
 import type { AppConfig, FunnelConfig } from "../config.ts";
+import { AI_TITLES, aiOf } from "../data/ai.ts";
 import type { BrokerSymbol } from "../data/mt5.ts";
 import type { Fundamentals } from "../data/types.ts";
 import { planStop, planTarget, type SizingConstraint, sizePosition, type StopPlan } from "../core/risk.ts";
@@ -61,10 +62,10 @@ export interface Decision {
   /** Ordering key for the dashboard: higher first. */
   rankScore: number;
   /**
-   * Why a Claude review would be worth asking for, when the news check left something
+   * Why an AI's review would be worth asking for, when the news check left something
    * open; null when it did not. Absent in scans saved before it existed: read it as null.
    */
-  claudeCheck?: string | null;
+  aiCheck?: string | null;
 }
 
 export interface PortfolioState {
@@ -223,7 +224,7 @@ export function decide(input: DecisionInput, config: AppConfig): Decision {
     warnings,
     plan: null,
     rankScore,
-    claudeCheck: null,
+    aiCheck: null,
   });
 
   // --- Avoid: a rule that matters failed.
@@ -240,14 +241,14 @@ export function decide(input: DecisionInput, config: AppConfig): Decision {
   }
   const plan = buildPlan(technical, config, regime, portfolio, input.broker ?? null);
 
-  const watch = (reasons: string[], claudeCheck: string | null = null): Decision => ({
+  const watch = (reasons: string[], aiCheck: string | null = null): Decision => ({
     status: "watch",
     headline: `Wait on ${symbol}: ${reasons[0] ?? "entry not right yet"}`,
     reasons,
     warnings,
     plan,
     rankScore,
-    claudeCheck,
+    aiCheck,
   });
 
   // --- Watch: good stock, wrong moment or no room in the portfolio.
@@ -310,12 +311,12 @@ export function decide(input: DecisionInput, config: AppConfig): Decision {
     warnings,
     plan,
     rankScore,
-    claudeCheck: unsureAboutNews(jev, config.funnel),
+    aiCheck: unsureAboutNews(jev, config.funnel),
   };
 }
 
 const TITLES_ALONE_CHECK =
-  "Kept off Buy by a warning read from a headline alone; no full article confirmed it. A Claude check can tell whether it is real.";
+  "Kept off Buy by a warning read from a headline alone; no full article confirmed it. An AI check can tell whether it is real.";
 
 /** True when no article's full text backs any of the red flags Jev found: they rest on headline titles. */
 function restsOnTitlesAlone(jev: JevAssessment): boolean {
@@ -334,7 +335,7 @@ function unsureAboutNews(jev: JevAssessment | null, funnel: FunnelConfig): strin
     if (probability !== undefined && (top === null || probability > top.probability)) top = { id, probability };
   }
   if (top === null || top.probability < funnel.jevUnsureFrom || top.probability >= funnel.jevFlagProbability) return null;
-  return `Jev is unsure whether the news reports ${EVENT_NAMES[top.id]} (${(top.probability * 100).toFixed(0)}% sure); a Claude check can settle it`;
+  return `Jev is unsure whether the news reports ${EVENT_NAMES[top.id]} (${(top.probability * 100).toFixed(0)}% sure); an AI check can settle it`;
 }
 
 function collectWarnings(input: DecisionInput, config: AppConfig): string[] {
@@ -367,58 +368,80 @@ function collectWarnings(input: DecisionInput, config: AppConfig): string[] {
   return warnings;
 }
 
+/** A review that counts, and whether it was made for an earlier scan. */
+export interface CountedReview {
+  review: DeepAnalysis;
+  earlier: boolean;
+}
+
+/** "Claude's review argues against it", "Claude's and Codex's reviews argue against it", "an earlier Claude review argues against it". */
+function whoArguesAgainst(reviews: readonly CountedReview[]): string {
+  const [first] = reviews;
+  if (reviews.length === 1 && first?.earlier) return `an earlier ${AI_TITLES[aiOf(first.review)]} review argues against it`;
+  const names = reviews.map((r) => `${AI_TITLES[aiOf(r.review)]}'s`).join(" and ");
+  return reviews.length === 1 ? `${names} review argues against it` : `${names} reviews argue against it`;
+}
+
 /**
- * Layers a Claude review onto the decision the scan made.
+ * Layers the reviews onto the decision the scan made: at most one from each AI.
  *
- * Always applied to the scan's own decision, never to a previous result, so
- * running the review again replaces its effect instead of stacking it. A review
- * that argues against the trade removes it from the buy list; anything else only
- * adds context. Position sizes are never touched: a stock that becomes available
- * again is sized by the next scan, with the rest of the portfolio in view.
- * `earlier` marks a review carried over from an earlier scan, so its words say so.
+ * Always applied to the scan's own decision, never to a previous result, so running a
+ * review again replaces its effect instead of stacking it. When either AI argues against
+ * the trade it leaves the buy list, whatever the other one says; anything else only adds
+ * context. Position sizes are never touched: a stock that becomes available again is
+ * sized by the next scan, with the rest of the portfolio in view.
+ * An `earlier` review was carried over from an earlier scan, so its words say so.
  */
-export function applyDeepAnalysis(scanDecision: Decision, deep: DeepAnalysis, symbol: string, earlier = false): Decision {
+export function applyReviews(scanDecision: Decision, reviews: readonly CountedReview[], symbol: string): Decision {
   const warnings = [...scanDecision.warnings];
-  for (const event of deep.upcomingEvents.slice(0, 2)) warnings.push(`Upcoming: ${event.text}`);
-  if (deep.valuation === "extreme") warnings.push("Valuation is extreme; disappointments hit hard");
-  if (deep.unverifiedCount > 0) {
-    warnings.push(
-      `${deep.unverifiedCount} of Claude's points cite a page its searches never returned; ` +
-        "they may be misremembered, so check them before relying on them",
-    );
+  for (const { review } of reviews) {
+    const whose = `${AI_TITLES[aiOf(review)]}'s`;
+    for (const event of review.upcomingEvents.slice(0, 2)) warnings.push(`Upcoming: ${event.text}`);
+    if (review.unverifiedCount > 0) {
+      warnings.push(
+        `${review.unverifiedCount} of ${whose} points cite a page its searches never returned; ` +
+          "they may be misremembered, so check them before relying on them",
+      );
+    }
+    const unconfirmed = review.unconfirmedCount ?? 0;
+    if (unconfirmed > 0) {
+      warnings.push(
+        `${unconfirmed} of ${whose} points are not stated on the page they cite (checked by Jev and by matching figures); ` +
+          "check them before relying on them",
+      );
+    }
   }
-  const unconfirmed = deep.unconfirmedCount ?? 0;
-  if (unconfirmed > 0) {
-    warnings.push(
-      `${unconfirmed} of Claude's points are not stated on the page they cite (checked by Jev and by matching figures); ` +
-        "check them before relying on them",
+  if (reviews.some((r) => r.review.valuation === "extreme")) warnings.push("Valuation is extreme; disappointments hit hard");
+
+  const against = reviews.filter((r) => r.review.verdict === "argues_against");
+  const reasons = against.length > 0 ? scanDecision.reasons.map((r) => `Before the review: ${r}`) : [...scanDecision.reasons];
+  const objections: string[] = [];
+  for (const { review, earlier } of reviews) {
+    const name = AI_TITLES[aiOf(review)];
+    const which = earlier ? `An earlier ${name} review` : `${name}'s news and business review`;
+    // Support only counts as a reason when it rests on news the review actually found,
+    // on a page that was not found to say something else.
+    const newsBacked = [...review.catalysts, ...review.risks, ...review.upcomingEvents].some(
+      (p) => (p.check === "search" || p.check === "headline") && p.page?.status !== "not-confirmed",
     );
+    if (review.verdict === "argues_against") {
+      objections.push(`${which} argues against it: ${review.summary}`);
+    } else if (review.verdict === "supports_trade" && newsBacked) {
+      reasons.push(`${which} supports it: ${review.summary}`);
+    } else if (review.verdict === "supports_trade") {
+      warnings.push(`${earlier ? `An earlier ${name} review leaned` : `${name} leans`} towards it but found no news source to back that: ${review.summary}`);
+    } else {
+      warnings.push(`${earlier ? `An earlier ${name} review was` : `${name}'s review is`} neutral: ${review.summary}`);
+    }
   }
 
-  const review = earlier ? "An earlier Claude review" : "Claude's news and business review";
-  if (deep.verdict === "argues_against") {
-    return {
-      status: "avoid",
-      headline: `Skip ${symbol}: ${earlier ? "an earlier Claude review" : "Claude's review"} argues against it`,
-      reasons: [`${review} argues against it: ${deep.summary}`, ...scanDecision.reasons.map((r) => `Before the review: ${r}`)],
-      warnings,
-      plan: null,
-      rankScore: scanDecision.rankScore,
-    };
-  }
-
-  // Support only counts as a reason when it rests on news the review actually found,
-  // on a page that was not found to say something else.
-  const newsBacked = [...deep.catalysts, ...deep.risks, ...deep.upcomingEvents].some(
-    (p) => (p.check === "search" || p.check === "headline") && p.page?.status !== "not-confirmed",
-  );
-  const reasons = [...scanDecision.reasons];
-  if (deep.verdict === "supports_trade" && newsBacked) {
-    reasons.push(`${review} supports it: ${deep.summary}`);
-  } else if (deep.verdict === "supports_trade") {
-    warnings.push(`${earlier ? "An earlier Claude review leaned" : "Claude leans"} towards it but found no news source to back that: ${deep.summary}`);
-  } else {
-    warnings.push(`${earlier ? "An earlier Claude review was" : "Claude's review is"} neutral: ${deep.summary}`);
-  }
-  return { ...scanDecision, reasons, warnings };
+  if (against.length === 0) return { ...scanDecision, reasons, warnings };
+  return {
+    status: "avoid",
+    headline: `Skip ${symbol}: ${whoArguesAgainst(against)}`,
+    reasons: [...objections, ...reasons],
+    warnings,
+    plan: null,
+    rankScore: scanDecision.rankScore,
+  };
 }

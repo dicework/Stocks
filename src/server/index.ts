@@ -28,19 +28,23 @@ import {
   runDeepReview,
 } from "../app.ts";
 import { goldState, runGoldScan } from "../app-gold.ts";
+import { coinsOnList, stocksOnLists } from "../app-search.ts";
 import { recordTrendPurchase, recordTrendSale, removeTrendPurchase, reviewCompany, runTrendsScan, trendsState, writeSummary } from "../app-trends.ts";
 import { type AppConfig, configFor, scanSettingsKey, type Strategy } from "../config.ts";
+import { type AiName, aiList, isAiName } from "../data/ai.ts";
+import { type AiLogins, createAiLogins } from "../data/ai-login.ts";
 import { planUsage } from "../data/claude-code.ts";
 import { mt5InUse } from "../data/mt5.ts";
 import { TradingViewProvider } from "../data/tradingview.ts";
 import { summarizeFollowUp } from "../journal/followup.ts";
 import { journalReport } from "../journal/report.ts";
+import type { AiClient, AiFailure } from "../pipeline/ask-ais.ts";
 import { type BatchProgress, pickForReview, REVIEW_CONCURRENCY, reviewInBatches } from "../pipeline/review.ts";
 import { SCAN_VERSION, type ScanResult } from "../pipeline/scan.ts";
+import type { AccountView } from "../portfolio/mt5.ts";
 import { portfolioReport } from "../portfolio/portfolio.ts";
 import {
   apiKeyStatus,
-  claudeInstalled,
   type Clients,
   createClients,
   isApiKeyName,
@@ -50,19 +54,20 @@ import {
   saveApiKeys,
   saveSettingValues,
   testApiKey,
-  testClaude,
 } from "../settings.ts";
 import { fieldValues, SETTING_FIELDS } from "../settings/editable.ts";
 import { readJson, strategyPaths, writeJsonAtomic } from "../store/files.ts";
 import { claimLock, LOCK_HEARTBEAT_MS, refreshLock, releaseLock } from "../store/lock.ts";
+import { CryptoService } from "./crypto.ts";
 import { Mt5Service } from "./mt5.ts";
+import { SearchService } from "./search.ts";
 
 const HOST = "127.0.0.1";
 const ACTION_HEADER = "x-advisor-action";
-const CLAUDE_OFF = "Claude is off: open Settings to see what is missing";
+const NO_AI = "Log in to Claude or Codex first: press either one at the top of the page";
 
 interface Job {
-  kind: "scan" | "journal" | "deep" | "deep-batch" | "trends" | "trend-review" | "trend-summary" | "gold";
+  kind: "scan" | "journal" | "deep" | "deep-batch" | "trends" | "trend-review" | "trend-summary" | "gold" | "crypto" | "crypto-backtest";
   /** The list a scan or review job is about; momentum for every other job. */
   strategy: Strategy;
   /** The stock under review, for deep and trend-review jobs. */
@@ -71,6 +76,10 @@ interface Job {
   queue: string[];
   /** How a deep-batch job is going; null for other jobs. */
   progress: BatchProgress | null;
+  /** The AIs doing the job, for the jobs that ask one. */
+  ais: AiName[];
+  /** The AIs that gave no answer while the other one did, once the job is done. */
+  failed: AiFailure[];
   /** Set by the Stop button: a batch starts no new reviews. */
   stopRequested: boolean;
   running: boolean;
@@ -145,6 +154,8 @@ function startJob(
     symbol,
     queue,
     progress: null,
+    ais: [],
+    failed: [],
     stopRequested: false,
     running: true,
     startedAt: Date.now(),
@@ -187,7 +198,6 @@ function settingsPayload(config: AppConfig): unknown {
   return {
     fields: SETTING_FIELDS.map((f) => ({ ...f, value: values[f.path] })),
     keys: apiKeyStatus(),
-    claude: { installed: claudeInstalled() },
   };
 }
 
@@ -250,7 +260,7 @@ function state(config: AppConfig, clients: Clients, mt5: Mt5Service): unknown {
     mt5: mt5.view(contextScan()),
     settings: {
       jevEnabled: clients.jev !== null,
-      deepEnabled: clients.analyst !== null,
+      ais: clients.ais.map((a) => a.name),
       claudeUsage: planUsage(),
       notes: clients.notes,
       risk: config.risk,
@@ -266,6 +276,27 @@ function state(config: AppConfig, clients: Clients, mt5: Mt5Service): unknown {
   };
 }
 
+/** The AIs a job can use now: switched on, on this computer and signed in. */
+async function readyAis(clients: Clients, logins: AiLogins): Promise<AiClient[]> {
+  const states = await Promise.all(clients.ais.map((a) => logins.status(a.name)));
+  return clients.ais.filter((_, i) => states[i]?.state === "in");
+}
+
+/** Starts a job that asks `ais`, unless another one started while their logins were being checked. */
+function startAiJob(res: ServerResponse, ais: readonly AiClient[], start: () => Job): void {
+  if (ais.length === 0) {
+    send(res, 503, { error: NO_AI });
+    return;
+  }
+  if (job?.running) {
+    send(res, 409, { error: "Something is already running; wait for it to finish" });
+    return;
+  }
+  const started = start();
+  started.ais = ais.map((a) => a.name);
+  send(res, 202, { job: started });
+}
+
 /** Runs one piece of work with its own data connection, which is always closed again. */
 async function withProvider(work: (provider: TradingViewProvider) => Promise<unknown>): Promise<void> {
   const provider = new TradingViewProvider({ concurrency: 8 });
@@ -277,7 +308,7 @@ async function withProvider(work: (provider: TradingViewProvider) => Promise<unk
 }
 
 /** The Trends tab's actions: the owner's positions there change at once, the rest run as a job. */
-async function trendsAction(action: string, body: Record<string, unknown>, config: AppConfig, clients: Clients, res: ServerResponse): Promise<void> {
+async function trendsAction(action: string, body: Record<string, unknown>, config: AppConfig, clients: Clients, logins: AiLogins, res: ServerResponse): Promise<void> {
   try {
     if (action === "buy") {
       recordTrendPurchase(config, {
@@ -299,18 +330,21 @@ async function trendsAction(action: string, body: Record<string, unknown>, confi
         send(res, 202, { job: startJob("trends", null, (log) => withProvider((provider) => runTrendsScan(config, provider, log))) });
         return;
       }
-      const analyst = clients.trendAnalyst;
-      if (analyst === null) {
-        send(res, 503, { error: CLAUDE_OFF });
-        return;
-      }
       if (action === "summary") {
-        send(res, 202, { job: startJob("trend-summary", null, (log) => writeSummary(analyst, config, log).then(() => undefined)) });
+        const ais = await readyAis(clients, logins);
+        startAiJob(res, ais, () => startJob("trend-summary", null, (log) => writeSummary(ais, config, log).then(() => undefined)));
         return;
       }
       const symbol = stringField(body, "symbol").toUpperCase();
       if (!/^[A-Z0-9.\-]{1,12}$/.test(symbol)) throw new Error("symbol is required");
-      send(res, 202, { job: startJob("trend-review", symbol, (log) => withProvider((provider) => reviewCompany(symbol, analyst, provider, config, log))) });
+      const ais = await readyAis(clients, logins);
+      startAiJob(res, ais, () =>
+        startJob("trend-review", symbol, (log, self) =>
+          withProvider(async (provider) => {
+            self.failed = (await reviewCompany(symbol, ais, provider, config, log)).failed;
+          }),
+        ),
+      );
       return;
     } else {
       send(res, 404, { error: "not found" });
@@ -346,15 +380,32 @@ async function main(): Promise<void> {
   let clients = createClients(config);
   let loadedAt = settingsChangedAt();
   const mt5 = new Mt5Service(config);
+  const crypto = new CryptoService({
+    config: () => config,
+    busy: () => job?.running === true,
+    start: (kind, work) => startJob(kind, null, work),
+  });
+  const search = new SearchService({
+    config: () => config.search,
+    stocks: () => {
+      const account = mt5InUse(config) ? (mt5.view(contextScan()) as { view?: AccountView } | null) : null;
+      const inMt5 = mt5InUse(config) ? (account?.view?.positions ?? []).flatMap((p) => p.ticker ?? []) : null;
+      return stocksOnLists(config, { momentum: current(latestScan("momentum")), dip: current(latestScan("dip")) }, inMt5);
+    },
+    coins: coinsOnList,
+  });
   const reload = (): void => {
     config = loadConfig();
     clients = createClients(config);
     loadedAt = settingsChangedAt();
     mt5.configure(config);
   };
+  const logins = createAiLogins();
   const release = (): void => {
     clearInterval(heartbeat);
+    logins.close();
     mt5.stop();
+    crypto.stop();
     releaseLock(lock);
   };
   const shutdown = (): void => {
@@ -369,6 +420,7 @@ async function main(): Promise<void> {
     if (settingsChangedAt() !== loadedAt) reload();
   };
   const dashboard = join(PROJECT_ROOT, "dashboard", "index.html");
+  const scripts = new Set(["/crypto.js", "/search.js"]);
 
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? "/", `http://${HOST}`);
@@ -379,12 +431,37 @@ async function main(): Promise<void> {
         res.end(readFileSync(dashboard));
         return;
       }
+      if (req.method === "GET" && scripts.has(url.pathname)) {
+        res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
+        res.end(readFileSync(join(PROJECT_ROOT, "dashboard", url.pathname.slice(1))));
+        return;
+      }
+      if (url.pathname === "/api/crypto" || url.pathname.startsWith("/api/crypto/")) {
+        const action = url.pathname.slice("/api/crypto".length + 1);
+        if (req.method === "POST" && req.headers[ACTION_HEADER] !== "1") {
+          send(res, 403, { error: `missing ${ACTION_HEADER} header` });
+          return;
+        }
+        const answer =
+          req.method === "GET"
+            ? await crypto.read(action, url.searchParams)
+            : req.method === "POST"
+              ? await crypto.act(action, (await readBody(req)) as Record<string, unknown>)
+              : { status: 404, body: { error: "not found" } };
+        send(res, answer.status, answer.body);
+        return;
+      }
       if (req.method === "GET" && url.pathname === "/api/state") {
         send(res, 200, state(config, clients, mt5));
         return;
       }
       if (req.method === "GET" && url.pathname === "/api/trends") {
         send(res, 200, trendsState(config));
+        return;
+      }
+      if (req.method === "GET" && (url.pathname === "/api/search" || url.pathname.startsWith("/api/search/"))) {
+        const answer = await search.read(url.pathname.slice("/api/search/".length), url.searchParams);
+        send(res, answer.status, answer.body);
         return;
       }
       if (req.method === "GET" && url.pathname === "/api/gold") {
@@ -411,6 +488,20 @@ async function main(): Promise<void> {
         send(res, 200, { reviews });
         return;
       }
+      const login = req.method === "POST" ? /^\/api\/login\/(status|start|cancel)$/.exec(url.pathname)?.[1] : undefined;
+      if (login !== undefined) {
+        if (req.headers[ACTION_HEADER] !== "1") {
+          send(res, 403, { error: `missing ${ACTION_HEADER} header` });
+          return;
+        }
+        const { name } = (await readBody(req)) as { name?: unknown };
+        if (!isAiName(name)) {
+          send(res, 400, { error: "name must be claude or codex" });
+          return;
+        }
+        send(res, 200, await logins[login as "status" | "start" | "cancel"](name));
+        return;
+      }
       if (req.method === "POST" && (url.pathname === "/api/settings" || url.pathname === "/api/settings/test")) {
         if (req.headers[ACTION_HEADER] !== "1") {
           send(res, 403, { error: `missing ${ACTION_HEADER} header` });
@@ -420,10 +511,6 @@ async function main(): Promise<void> {
           const body = (await readBody(req)) as { values?: unknown; keys?: unknown; name?: unknown };
           if (url.pathname === "/api/settings/test") {
             const name = typeof body.name === "string" ? body.name : "";
-            if (name === "claude") {
-              send(res, 200, { message: await testClaude() });
-              return;
-            }
             if (!isApiKeyName(name)) throw new Error("unknown key name");
             send(res, 200, { message: await testApiKey(name) });
             return;
@@ -507,7 +594,7 @@ async function main(): Promise<void> {
           send(res, 403, { error: `missing ${ACTION_HEADER} header` });
           return;
         }
-        await trendsAction(url.pathname.slice("/api/trends/".length), (await readBody(req)) as Record<string, unknown>, config, clients, res);
+        await trendsAction(url.pathname.slice("/api/trends/".length), (await readBody(req)) as Record<string, unknown>, config, clients, logins, res);
         return;
       }
       if (req.method === "POST" && url.pathname === "/api/shutdown") {
@@ -526,7 +613,7 @@ async function main(): Promise<void> {
           return;
         }
         if (!job?.running || job.kind !== "deep-batch") {
-          send(res, 409, { error: "no batch of Claude reviews is running" });
+          send(res, 409, { error: "no batch of news checks is running" });
           return;
         }
         job.stopRequested = true;
@@ -544,11 +631,6 @@ async function main(): Promise<void> {
           return;
         }
         if (url.pathname === "/api/deep") {
-          const analyst = clients.analyst;
-          if (analyst === null) {
-            send(res, 503, { error: CLAUDE_OFF });
-            return;
-          }
           const body = (await readBody(req)) as Record<string, unknown>;
           const symbol = typeof body.symbol === "string" ? body.symbol.trim().toUpperCase() : "";
           if (!/^[A-Z0-9.\-]{1,12}$/.test(symbol)) {
@@ -557,29 +639,22 @@ async function main(): Promise<void> {
           }
           const list = strategyField(body);
           const jev = clients.jev;
-          const started = startJob(
-            "deep",
-            symbol,
-            async (log) => {
-              const provider = new TradingViewProvider();
-              try {
-                await runDeepReview(symbol, analyst, provider, config, log, list, jev);
-              } finally {
-                await provider.close();
-              }
-            },
-            [],
-            list,
+          const ais = await readyAis(clients, logins);
+          startAiJob(res, ais, () =>
+            startJob(
+              "deep",
+              symbol,
+              (log, self) =>
+                withProvider(async (provider) => {
+                  self.failed = (await runDeepReview(symbol, ais, provider, config, log, list, jev)).failed;
+                }),
+              [],
+              list,
+            ),
           );
-          send(res, 202, { job: started });
           return;
         }
         if (url.pathname === "/api/deep/batch") {
-          const analyst = clients.analyst;
-          if (analyst === null) {
-            send(res, 503, { error: CLAUDE_OFF });
-            return;
-          }
           const body = (await readBody(req)) as Record<string, unknown>;
           const top = typeof body.top === "number" ? body.top : NaN;
           if (!Number.isInteger(top) || top < 1 || top > 500) {
@@ -592,37 +667,36 @@ async function main(): Promise<void> {
             send(res, 400, { error: "Run a scan first" });
             return;
           }
-          const symbols = pickForReview(scan, top);
-          if (symbols.length === 0) {
-            send(res, 400, { error: `The top ${top} already have a Claude review from this scan` });
+          const ais = await readyAis(clients, logins);
+          const picks = new Map(pickForReview(scan, top, ais.map((a) => a.name)).map((p) => [p.symbol, p.ais]));
+          if (ais.length > 0 && picks.size === 0) {
+            send(res, 400, { error: `The top ${top} already have a news check from this scan` });
             return;
           }
           const jev = clients.jev;
-          const started = startJob(
-            "deep-batch",
-            null,
-            async (log, self) => {
-              const provider = new TradingViewProvider();
-              try {
-                log(`Claude will review ${symbols.length} stock(s), ${REVIEW_CONCURRENCY} at a time`);
-                const result = await reviewInBatches(symbols, (s) => runDeepReview(s, analyst, provider, config, log, list, jev), {
-                  concurrency: REVIEW_CONCURRENCY,
-                  shouldStop: () => self.stopRequested,
-                  onProgress: (progress) => {
-                    self.progress = progress;
-                  },
-                });
-                for (const f of result.failed) log(`${f.symbol} could not be reviewed: ${f.message}`);
-                const reviewed = result.done - result.failed.length;
-                log(`Claude reviewed ${reviewed} of ${result.total}${result.stopped ? " (stopped early)" : ""}`);
-              } finally {
-                await provider.close();
-              }
-            },
-            symbols,
-            list,
+          startAiJob(res, ais, () =>
+            startJob(
+              "deep-batch",
+              null,
+              (log, self) =>
+                withProvider(async (provider) => {
+                  log(`${aiList(ais.map((a) => a.name))} will check ${picks.size} stock(s), ${REVIEW_CONCURRENCY} at a time`);
+                  const check = (s: string) => runDeepReview(s, ais.filter((a) => picks.get(s)?.includes(a.name)), provider, config, log, list, jev);
+                  const result = await reviewInBatches([...picks.keys()], check, {
+                    concurrency: REVIEW_CONCURRENCY,
+                    shouldStop: () => self.stopRequested,
+                    onProgress: (progress) => {
+                      self.progress = progress;
+                    },
+                  });
+                  for (const f of result.failed) log(`${f.symbol} could not be checked: ${f.message}`);
+                  const reviewed = result.done - result.failed.length;
+                  log(`Checked ${reviewed} of ${result.total}${result.stopped ? " (stopped early)" : ""}`);
+                }),
+              [...picks.keys()],
+              list,
+            ),
           );
-          send(res, 202, { job: started });
           return;
         }
         const strategy = url.pathname === "/api/scan" ? strategyField((await readBody(req)) as Record<string, unknown>) : "momentum";
@@ -682,6 +756,7 @@ async function main(): Promise<void> {
   });
   server.listen(port, HOST, () => {
     console.log(`Dashboard: http://${HOST}:${port}`);
+    crypto.watch();
     for (const note of clients.notes) console.log(`note: ${note}`);
   });
 }

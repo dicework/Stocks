@@ -2,14 +2,14 @@
  * Who a company is connected to: who buys from it and sells to it, whom it depends on,
  * whom it competes with, and which scarce thing it needs that others need too.
  *
- * Claude looks these up on request, together with a review. Only a connection whose
- * page code found among the ones Claude's searches returned is kept; the others are
+ * An AI looks these up on request, together with a review. Only a connection whose
+ * page code found among the ones its searches returned is kept; the others are
  * counted and dropped. Background only: no score, label or plan reads this.
  */
 
-import type { AskClaude, ClaudeEffort } from "../data/claude-code.ts";
+import type { AiName } from "../data/ai.ts";
 import type { CompanyFacts } from "../data/types.ts";
-import { type ClaimedPoint, normalizeUrl, type SourcedPoint, sourceChecker } from "./deep-analysis.ts";
+import { type AnalystOptions, type ClaimedPoint, normalizeUrl, type SourcedPoint, sourceChecker } from "./deep-analysis.ts";
 import { FACT_RULES } from "./fact-rules.ts";
 
 export const CONNECTION_KINDS = ["customers", "suppliers", "depends_on", "competitors", "scarce"] as const;
@@ -21,11 +21,13 @@ const MAX_PER_KIND = 4;
 export interface Connection extends SourcedPoint {
   /** A company; for "scarce", the thing that is short. */
   name: string;
-  /** The US ticker Claude gave; null when it has none. Not proven: see followedAs. */
+  /** The US ticker the AI gave; null when it has none. Not proven: see followedAs. */
   ticker: string | null;
 }
 
 export interface ConnectionMap {
+  /** Who looked it up; absent on older maps, which are Claude's. */
+  ai?: AiName;
   /** How it all fits together, in one plain sentence. */
   inShort: string;
   links: Record<ConnectionKind, Connection[]>;
@@ -112,8 +114,9 @@ export interface ConnectionsInput {
   reviewDate: string;
 }
 
-export async function findConnections(ask: AskClaude, options: { effort: ClaudeEffort; maxWebSearches: number }, input: ConnectionsInput): Promise<ConnectionMap> {
+export async function findConnections(options: AnalystOptions, input: ConnectionsInput): Promise<ConnectionMap> {
   const { facts } = input;
+  const { ai, ask, model, effort, maxWebSearches } = options;
   const payload = {
     review_date: input.reviewDate,
     ticker: facts.symbol,
@@ -121,9 +124,9 @@ export async function findConnections(ask: AskClaude, options: { effort: ClaudeE
     industry: facts.industry,
     theme: input.theme,
     sales_last_12_months_usd: facts.revenueTtm,
-    max_web_searches: options.maxWebSearches,
+    max_web_searches: maxWebSearches,
   };
-  const answer = await ask({ system: PROMPT, prompt: `Map this company's connections.\n\n${JSON.stringify(payload, null, 2)}`, schema: SCHEMA, effort: options.effort, maxWebSearches: options.maxWebSearches });
+  const answer = await ask({ system: PROMPT, prompt: `Map this company's connections.\n\n${JSON.stringify(payload, null, 2)}`, schema: SCHEMA, model, effort, maxWebSearches });
   if (typeof answer.output !== "object" || answer.output === null) throw new Error("the connections are not an object");
   const o = answer.output as Record<string, unknown>;
   if (typeof o.in_short !== "string" || o.in_short.trim() === "") throw new Error("the connections' in_short is empty");
@@ -138,6 +141,7 @@ export async function findConnections(ask: AskClaude, options: { effort: ClaudeE
     }),
   ) as Record<ConnectionKind, Connection[]>;
   return {
+    ai,
     // The sentence may lean on a connection that was dropped, so without any proven one it goes too.
     inShort: CONNECTION_KINDS.some((k) => links[k].length > 0) ? o.in_short.trim() : "",
     links,

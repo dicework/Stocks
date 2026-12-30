@@ -9,11 +9,15 @@
  */
 
 import type { AppConfig } from "../config.ts";
+import { AI_EFFORTS, AI_NAMES, AI_TITLES, type AiEffort, type AiName } from "../data/ai.ts";
 
 export interface SettingField {
   /** Dotted path into AppConfig; a numeric segment indexes an array. */
   path: string;
-  section: "Account" | "Trade plan" | "Screen" | "Corrections" | "Corrections account" | "Trends" | "Gold mines" | "AI" | "MetaTrader 5" | "Costs";
+  /** "Claude" and "Codex" are shown under their buttons at the top of the page, everything else in Settings. */
+  section: "Account" | "Trade plan" | "Screen" | "Corrections" | "Corrections account" | "Trends" | "Gold mines" | "Crypto" | "Claude" | "Codex" | "AI" | "MetaTrader 5" | "Costs";
+  /** Something the owner should look at; everything else is folded away under "Advanced". */
+  basic?: true;
   label: string;
   help: string;
   kind: "number" | "integer" | "boolean" | "choice";
@@ -22,12 +26,39 @@ export interface SettingField {
   max?: number;
   step?: number;
   choices?: readonly string[];
+  /** What the page calls each choice, when its own name says little. */
+  choiceNames?: Readonly<Record<string, string>>;
 }
+
+const EFFORT_NAMES: Readonly<Record<AiEffort, string>> = { low: "Quick", medium: "Normal", high: "Thorough" };
+
+/** The models offered for each AI, the standard one first. */
+const MODELS: Readonly<Record<AiName, Readonly<Record<string, string>>>> = {
+  claude: { "claude-opus-5-6": "Opus 5.6 (standard)", "claude-sonnet-5-6": "Sonnet 5.6 (faster and lighter)" },
+  codex: { "gpt-6.3-astra": "GPT-6.3 Astra (standard)", "gpt-6.2-sol": "GPT-6.2 Sol (faster and lighter)" },
+};
+const PLANS: Readonly<Record<AiName, string>> = { claude: "Claude", codex: "ChatGPT" };
+
+/** One AI's panel: the same fields for each. */
+const aiFields = (name: AiName): SettingField[] => {
+  const title = AI_TITLES[name];
+  const section = title as "Claude" | "Codex";
+  return [
+    { path: `ai.${name}.enabled`, section, basic: true, label: `Use ${title}`, kind: "boolean", help: `Off: ${title} is left out of the news checks. You stay signed in.` },
+    {
+      path: `ai.${name}.effort`, section, basic: true, label: "How carefully it checks", kind: "choice", choices: AI_EFFORTS, choiceNames: EFFORT_NAMES,
+      help: `Slower checks look deeper and use more of your ${PLANS[name]} plan. You can leave it on Normal.`,
+    },
+    { path: `ai.${name}.model`, section, label: "Model", kind: "choice", choices: Object.keys(MODELS[name]), choiceNames: MODELS[name], help: `Which of the company's models answers.` },
+    { path: `ai.${name}.maxWebSearches`, section, label: "Web searches", unit: "at most", kind: "integer", min: 1, max: 10, step: 1, help: "Per news check. At least one, so every news point can be checked against a real page." },
+    { path: `ai.${name}.standoutMinConviction`, section, label: "“Strong” label from", unit: "/ 5", kind: "integer", min: 3, max: 5, step: 1, help: `How sure ${title} must be before a stock gets the ★ Strong label. Every point it makes must also be backed by a page it really found.` },
+  ];
+};
 
 /** One account's size and risk rules, and its trade plan: the Momentum tab's live under `risk`. */
 const ACCOUNT_FIELDS: readonly SettingField[] = [
   {
-    path: "risk.equity", section: "Account", label: "Account size", unit: "$", kind: "number", min: 100, max: 1e9, step: 100,
+    path: "risk.equity", section: "Account", basic: true, label: "Account size", unit: "$", kind: "number", min: 100, max: 1e9, step: 100,
     help: "Your account value before the trades you record here. Their profit and loss is added on top. Change it after a deposit or withdrawal. Not used while MetaTrader 5 is on: your MT5 account's equity is used instead.",
   },
   {
@@ -35,7 +66,7 @@ const ACCOUNT_FIELDS: readonly SettingField[] = [
     help: "1 = cash account, 2 = typical US margin account. Buying power is account × leverage, so positions can be larger in dollars. The loss at a stop stays at your risk per trade, but a gap through a stop costs more, and your broker charges interest on borrowed money. It is your own limit: while MetaTrader 5 is on, a share also never gets more leverage than your broker allows on it, nor more margin than the account has free.",
   },
   {
-    path: "risk.riskPerTradePct", section: "Account", label: "Risk per trade", unit: "% of account", kind: "number", min: 0.1, max: 3, step: 0.05,
+    path: "risk.riskPerTradePct", section: "Account", basic: true, label: "Risk per trade", unit: "% of account", kind: "number", min: 0.1, max: 3, step: 0.05,
     help: "What you lose if a trade hits its stop. 1% is a common ceiling.",
   },
   {
@@ -100,16 +131,11 @@ export const SETTING_FIELDS: readonly SettingField[] = [
   },
   { path: "funnel.maxToJev", section: "AI", label: "Stocks news-checked", kind: "integer", min: 0, max: 200, step: 5, help: "The best-scoring candidates, per scan, whose headlines Jev reads. Costs a small fraction of a cent each." },
   { path: "funnel.jevFlagProbability", section: "AI", label: "Jev flag threshold", kind: "number", min: 0.5, max: 1, step: 0.05, help: "How sure Jev must be that the news reports an event before its answer counts as Yes. 0.7 means 70%." },
-  { path: "funnel.jevUnsureFrom", section: "AI", label: "Jev unsure from", kind: "number", min: 0.1, max: 0.6, step: 0.05, help: "Below the flag threshold but at or above this, Jev is unsure about a warning sign: the dashboard suggests a Claude check. It never changes a decision. Must stay below the flag threshold." },
+  { path: "funnel.jevUnsureFrom", section: "AI", label: "Jev unsure from", kind: "number", min: 0.1, max: 0.6, step: 0.05, help: "Below the flag threshold but at or above this, Jev is unsure about a warning sign: the dashboard suggests a news check by an AI. It never changes a decision. Must stay below the flag threshold." },
   { path: "news.readFullArticles", section: "AI", label: "Jev reads full articles", kind: "boolean", help: "Besides the titles, Jev reads each recent article in full for takeovers, share sales, misses, regulator problems, downgrades and setbacks at the company. Costs well under a cent a day; each article is read once." },
-  { path: "news.lookbackDays", section: "AI", label: "News window", unit: "days", kind: "integer", min: 3, max: 60, step: 1, help: "Only headlines this recent are read by Jev and given to Claude. A Claude review from an earlier scan keeps counting for this long; after that it is kept for reference only." },
-  { path: "deepAnalysis.enabled", section: "AI", label: "Claude review button", kind: "boolean", help: "Shows Check news with Claude on each stock. Runs on your Claude plan through Claude Code; no API key is used." },
-  {
-    path: "deepAnalysis.effort", section: "AI", label: "Claude thoroughness", kind: "choice", choices: ["low", "medium", "high", "xhigh", "max"],
-    help: "Higher thinks longer and uses more of your Claude plan. High is a good default for this kind of judgement.",
-  },
-  { path: "deepAnalysis.standoutMinConviction", section: "AI", label: "Claude \u201cStrong\u201d label", unit: "conviction / 5", kind: "integer", min: 3, max: 5, step: 1, help: "A review that supports the trade gets the \u2605 Strong label at this conviction or higher, and only if every point it makes is backed by a page it actually found." },
-  { path: "deepAnalysis.maxWebSearches", section: "AI", label: "Claude web searches", kind: "integer", min: 1, max: 10, step: 1, help: "The most Claude may make per review; more searches use more of your plan. At least one, so every news point can be checked against a real page." },
+  { path: "news.lookbackDays", section: "AI", label: "News window", unit: "days", kind: "integer", min: 3, max: 60, step: 1, help: "Only headlines this recent are read by Jev and given to Claude and Codex. A review from an earlier scan keeps counting for this long; after that it is kept for reference only." },
+
+  ...AI_NAMES.flatMap(aiFields),
 
   {
     path: "dip.trigger", section: "Corrections", label: "Entry", kind: "choice", choices: ["oversold-close", "reversal-day", "reclaim-fast"],
@@ -124,8 +150,8 @@ export const SETTING_FIELDS: readonly SettingField[] = [
     help: "On: a correction is bought only after Jev has read its news and found no agreed takeover, share sale, earnings miss or forecast cut, or regulator problem. A fall caused by bad news is the dip not to buy. Off: shown only (shadow mode). Separate from the Momentum tab's switch.",
   },
 
-  { path: "trends.equity", section: "Trends", label: "Account size", unit: "$", kind: "number", min: 100, max: 1e9, step: 100, help: "The Trends tab's own account, separate from the other two. Share counts and the paper record use it." },
-  { path: "trends.riskPerTradePct", section: "Trends", label: "Risk per position", unit: "% of account", kind: "number", min: 0.1, max: 3, step: 0.05, help: "What you lose if a position hits its stop." },
+  { path: "trends.equity", section: "Trends", basic: true, label: "Account size", unit: "$", kind: "number", min: 100, max: 1e9, step: 100, help: "The Trends tab's own account, separate from the other two. Share counts and the paper record use it." },
+  { path: "trends.riskPerTradePct", section: "Trends", basic: true, label: "Risk per position", unit: "% of account", kind: "number", min: 0.1, max: 3, step: 0.05, help: "What you lose if a position hits its stop." },
   { path: "trends.maxPositionPct", section: "Trends", label: "Largest position", unit: "% of account", kind: "number", min: 1, max: 100, step: 1, help: "Caps how much of the account one company can take." },
   { path: "trends.maxOpenPositions", section: "Trends", label: "Maximum positions", kind: "integer", min: 1, max: 50, step: 1, help: "How many companies the paper record holds at once, and the limit for your own." },
   { path: "trends.maxPerTheme", section: "Trends", label: "Per theme", kind: "integer", min: 1, max: 50, step: 1, help: "Companies in one theme rise and fall together, so several are close to one bet." },
@@ -134,8 +160,6 @@ export const SETTING_FIELDS: readonly SettingField[] = [
   { path: "trends.maxAboveSma200Pct", section: "Trends", label: "Too far above average", unit: "% above 200-day", kind: "number", min: 1, max: 500, step: 5, help: "A stock further above its 200-day average than this has run up too far to buy." },
   { path: "trends.minDaysToEarnings", section: "Trends", label: "Days clear of earnings", kind: "integer", min: 0, max: 60, step: 1, help: "No Buy with an earnings report this close." },
   { path: "trends.reviewEveryDays", section: "Trends", label: "Check again every", unit: "days", kind: "integer", min: 1, max: 90, step: 1, help: "How often each company comes up for review, besides after every earnings report." },
-  { path: "trends.effort", section: "Trends", label: "Claude thoroughness", kind: "choice", choices: ["low", "medium", "high", "xhigh", "max"], help: "For the reviews and the weekly summary on this tab. Higher uses more of your Claude plan." },
-  { path: "trends.maxWebSearches", section: "Trends", label: "Claude web searches", kind: "integer", min: 1, max: 10, step: 1, help: "The most Claude may make per review on this tab." },
 
   { path: "gold.budget", section: "Gold mines", label: "Money for this tab", unit: "$", kind: "number", min: 100, max: 1e9, step: 100, help: "Simulated. Each new pick gets an equal part of it: this amount divided by the most companies." },
   { path: "gold.maxPicks", section: "Gold mines", label: "Most companies", kind: "integer", min: 5, max: 100, step: 1, help: "A few companies make nearly all the gains, so holding too few makes it likely to miss them." },
@@ -143,6 +167,12 @@ export const SETTING_FIELDS: readonly SettingField[] = [
   { path: "gold.maxPerIndustry", section: "Gold mines", label: "Per industry", kind: "integer", min: 1, max: 100, step: 1, help: "Companies in one industry rise and fall together." },
   { path: "gold.maxPerSector", section: "Gold mines", label: "Per sector", kind: "integer", min: 1, max: 100, step: 1, help: "The same for the wider group, such as all software and internet companies. Not below the limit per industry." },
   { path: "gold.minGrowthPct", section: "Gold mines", label: "Smallest sales growth", unit: "% a year", kind: "number", min: 0, max: 1000, step: 1, help: "Needed in the last quarter and over the last four. Studies found that very fast past growth does not predict big winners, so it only has to be there." },
+
+  { path: "crypto.minMarketCap", section: "Crypto", label: "Smallest coin value", unit: "$", kind: "number", min: 0, max: 1e13, step: 1e6, help: "All coins in circulation together. Smaller coins are easier to push up and down." },
+  { path: "crypto.minDollarVolume", section: "Crypto", label: "Least traded per day", unit: "$", kind: "number", min: 0, max: 1e12, step: 1e6, help: "On all exchanges in the last 24 hours. With little trading you may not get the price you see." },
+  { path: "crypto.maxCoins", section: "Crypto", label: "Coins at once", kind: "integer", min: 1, max: 50, step: 1, help: "In the paper record and the past results; each coin gets an equal part of the money. After a change, work out the past results again." },
+  { path: "crypto.autoScan", section: "Crypto", label: "Scan by itself every day", kind: "boolean", help: "Shortly after 00:00 UTC while the dashboard is running, or when you next start it." },
+  { path: "crypto.liveSeconds", section: "Crypto", label: "Refresh live prices every", unit: "seconds", kind: "integer", min: 5, max: 300, step: 5, help: "Only while the Crypto page is open." },
 
   { path: "costs.commissionPerShare", section: "Costs", label: "Commission per share", unit: "$", kind: "number", min: 0, max: 1, step: 0.001, help: "Used by the paper record and the backtest." },
   { path: "costs.minCommission", section: "Costs", label: "Minimum commission", unit: "$", kind: "number", min: 0, max: 50, step: 0.5, help: "Per order." },
@@ -173,6 +203,33 @@ export function readPath(root: unknown, path: string): unknown {
 /** Current value of every editable field, keyed by path. */
 export function fieldValues(config: AppConfig): Record<string, unknown> {
   return Object.fromEntries(SETTING_FIELDS.map((f) => [f.path, readPath(config, f.path)]));
+}
+
+/**
+ * Older config.json files kept Claude's settings with the page checks and with Trends.
+ * They move to its own part; one thoroughness and one number of searches now serve every tab.
+ */
+export function upgradeOverrides(saved: Tree): Tree {
+  const pages = isTree(saved.deepAnalysis) ? { ...saved.deepAnalysis } : {};
+  const trends = isTree(saved.trends) ? { ...saved.trends } : {};
+  const effort = pages.effort ?? trends.effort;
+  const old: Tree = {
+    enabled: pages.enabled,
+    effort: effort === "xhigh" || effort === "max" ? "high" : effort,
+    maxWebSearches: pages.maxWebSearches ?? trends.maxWebSearches,
+    standoutMinConviction: pages.standoutMinConviction,
+  };
+  const claude = Object.fromEntries(Object.entries(old).filter(([, value]) => value !== undefined));
+  if (Object.keys(claude).length === 0) return saved;
+  for (const key of Object.keys(old)) delete pages[key];
+  for (const key of ["effort", "maxWebSearches"]) delete trends[key];
+  const ai = isTree(saved.ai) ? saved.ai : {};
+  return {
+    ...saved,
+    ...(isTree(saved.deepAnalysis) ? { deepAnalysis: pages } : {}),
+    ...(isTree(saved.trends) ? { trends } : {}),
+    ai: { ...ai, claude: { ...claude, ...(isTree(ai.claude) ? ai.claude : {}) } },
+  };
 }
 
 /** Merges `override` into `base`. Arrays and scalars replace; objects merge key by key. */

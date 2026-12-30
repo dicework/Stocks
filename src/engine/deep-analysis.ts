@@ -1,12 +1,12 @@
 /**
- * Deep analysis: Claude reviews one stock from the scan, on request.
+ * Deep analysis: an AI (Claude, Codex, or each of them) reviews one stock from the scan, on request.
  *
  * It never runs automatically. The dashboard has a button per stock, because each
- * review uses up part of the owner's Claude plan (web search plus a long reasoning
- * pass) and is only worth it for a stock the owner is actually considering. It runs
- * through Claude Code on that plan; see data/claude-code.ts.
+ * review uses up part of the owner's plan (web search plus a long reasoning pass)
+ * and is only worth it for a stock the owner is actually considering. Both AIs get the
+ * same question and their answers go through the same checks; see data/ai.ts.
  *
- * What Claude adds here is context the numbers cannot carry: recent news, guidance,
+ * What an AI adds here is context the numbers cannot carry: recent news, guidance,
  * what the market is currently worried about. So it gets web search, and it is told
  * NOT to redo arithmetic the engine has already done. It also has to argue against
  * each idea before judging it; a model asked only for the bull case will find one.
@@ -23,7 +23,7 @@
  * next to the deterministic plan, never in place of it.
  */
 
-import { type AskClaude, askClaude, type ClaudeEffort } from "../data/claude-code.ts";
+import type { AiEffort, AiName, AskAi } from "../data/ai.ts";
 import type { Fundamentals, Headline } from "../data/types.ts";
 import type { PageCheck } from "./source-check.ts";
 import type { TechnicalResult } from "./technical.ts";
@@ -50,6 +50,8 @@ export interface SourcedPoint extends ClaimedPoint {
 }
 
 export interface DeepAnalysis {
+  /** Who made it; absent on reviews saved before Codex was added, which are Claude's (see aiOf). */
+  ai?: AiName;
   verdict: "supports_trade" | "neutral" | "argues_against";
   conviction: 1 | 2 | 3 | 4 | 5;
   businessQuality: "strong" | "adequate" | "weak";
@@ -76,8 +78,8 @@ export interface DeepAnalysis {
   /** Points whose cited page was read and found not to state them (see withPageChecks); absent on older reviews. */
   unconfirmedCount?: number;
   model: string;
-  /** What the review's tokens would cost at API list prices. Nothing is charged for it: it runs on the owner's Claude plan. */
-  costUsd: number;
+  /** What the review's tokens would cost at list prices; null when the program does not say. Nothing is charged for it: it runs on the owner's plan. */
+  costUsd: number | null;
   webSearches: number;
   analyzedAt: number;
 }
@@ -105,13 +107,19 @@ export interface DeepAnalysisInput {
   reviewDate: string;
 }
 
-export interface DeepAnalysisOptions {
-  /** How Claude is asked; tests pass a stand-in. */
-  ask?: AskClaude;
-  effort?: ClaudeEffort;
-  maxWebSearches?: number;
-  /** See DeepAnalysisConfig.standoutMinConviction. */
-  standoutMinConviction?: number;
+/** Which AI answers, how it is asked, and how it was set up in its panel. */
+export interface AnalystOptions {
+  ai: AiName;
+  /** How it is asked; tests pass a stand-in. */
+  ask: AskAi;
+  model: string;
+  effort: AiEffort;
+  maxWebSearches: number;
+}
+
+export interface DeepAnalysisOptions extends AnalystOptions {
+  /** See AiSettings.standoutMinConviction. */
+  standoutMinConviction: number;
 }
 
 export const POINT_LIST = (description: string) => ({
@@ -192,7 +200,7 @@ Rules on facts, which matter more than anything else here:
 - next_earnings_date in the JSON is the scheduled date. If a source gives a different date, report the conflict and cite that source.
 
 Work in this order:
-1. Research. Read recent_headlines, then use web search for what has happened to this company in roughly the 30 days up to review_date: earnings results and guidance, analyst revisions, major contracts or product news, regulatory or legal developments, management changes, and anything moving the sector. Prefer primary sources and established financial press. Keep it brief; a few searches are usually enough, and max_web_searches in the JSON is the most you may make. Use the "standard" search mode.
+1. Research. Read recent_headlines, then use web search for what has happened to this company in roughly the 30 days up to review_date: earnings results and guidance, analyst revisions, major contracts or product news, regulatory or legal developments, management changes, and anything moving the sector. Prefer primary sources and established financial press. Keep it brief; a few searches are usually enough, and max_web_searches in the JSON is the most you may make.
 2. Build the case for the trade from the data and the news.
 3. Then argue against it as hard as you honestly can. Assume the trade will lose money and ask what the most likely reason would be. This step is not optional: stocks people ask about are usually ones that already look good, so the bull case is easy to find and the bear case is where your value lies.
 4. Weigh the two and decide.
@@ -210,29 +218,26 @@ You do not choose position size, entry, stop or target; the risk engine owns tho
 Finish by returning the structured review exactly once, after your research. Write the summary in plain language for someone who is not a professional trader, restating only points you listed with a source.`;
 
 export class DeepAnalyst {
-  readonly #ask: AskClaude;
-  readonly #effort: ClaudeEffort;
-  readonly #maxWebSearches: number;
-  readonly #standoutMinConviction: number;
+  readonly #options: DeepAnalysisOptions;
 
-  constructor(options: DeepAnalysisOptions = {}) {
-    this.#ask = options.ask ?? askClaude;
-    this.#effort = options.effort ?? "high";
-    this.#maxWebSearches = options.maxWebSearches ?? 3;
-    this.#standoutMinConviction = options.standoutMinConviction ?? 4;
+  constructor(options: DeepAnalysisOptions) {
+    this.#options = options;
   }
 
   async analyze(input: DeepAnalysisInput): Promise<DeepAnalysis> {
-    const payload = { ...buildReviewPayload(input), max_web_searches: this.#maxWebSearches };
-    const answer = await this.#ask({
+    const { ai, ask, model, effort, maxWebSearches, standoutMinConviction } = this.#options;
+    const payload = { ...buildReviewPayload(input), max_web_searches: maxWebSearches };
+    const answer = await ask({
       system: SYSTEM_PROMPT,
       prompt: `Analyse this candidate.\n\n${JSON.stringify(payload, null, 2)}`,
       schema: REVIEW_SCHEMA,
-      effort: this.#effort,
-      maxWebSearches: this.#maxWebSearches,
+      model,
+      effort,
+      maxWebSearches,
     });
     return {
-      ...groundSubmission(parseSubmission(answer.output), answer, input.headlines, this.#standoutMinConviction),
+      ai,
+      ...groundSubmission(parseSubmission(answer.output), answer, input.headlines, standoutMinConviction),
       model: answer.model,
       costUsd: answer.listPriceUsd,
       webSearches: answer.queries.length,
@@ -246,7 +251,7 @@ const NY_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York",
 const round = (x: number | null, dp = 2): number | null => (x === null ? null : Number(x.toFixed(dp)));
 
 /**
- * The JSON Claude reviews. Field names carry their units and periods, taken from
+ * The JSON an AI reviews. Field names carry their units and periods, taken from
  * the snapshot itself, so a changed lookback can never leave a stale label.
  */
 export function buildReviewPayload(input: DeepAnalysisInput): Record<string, unknown> {
@@ -361,7 +366,7 @@ export function groundSubmission(
   research: Research,
   headlines: readonly Headline[],
   standoutMinConviction: number,
-): Omit<DeepAnalysis, "model" | "costUsd" | "webSearches" | "analyzedAt"> {
+): Omit<DeepAnalysis, "ai" | "model" | "costUsd" | "webSearches" | "analyzedAt"> {
   const checked = sourceChecker(research, headlines);
   const withChecks = (points: ClaimedPoint[]): SourcedPoint[] => points.map(checked);
   const catalysts = withChecks(submission.catalysts);
@@ -442,7 +447,7 @@ export function oneOf<T extends string | number>(value: unknown, allowed: readon
   return value as T;
 }
 
-/** Validates the answer. Claude Code checks it against the schema; this guards against anything slipping past that. */
+/** Validates the answer. The AI's program checks it against the schema; this guards against anything slipping past that. */
 export function parseSubmission(input: unknown) {
   if (typeof input !== "object" || input === null) throw new Error("the review is not an object");
   const o = input as Record<string, unknown>;

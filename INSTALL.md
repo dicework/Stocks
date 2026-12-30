@@ -14,9 +14,9 @@ This guide sets it up on a new Windows PC or Mac. It takes about 15 minutes.
 - **Node.js 24 or newer** (free; section 3).
 - **This folder**, `StocksTrading`, with everything in it.
 - Optional: a **Jev key** from typesafe.ai (reads each stock's news; well under
-  a cent a day) and **Claude Code** from claude.com/claude-code, signed in with
-  your own Claude plan (Claude's reviews and the weekly summary; they count
-  towards your plan's limits and no API key is used).
+  a cent a day) and **Claude Code** from claude.com/claude-code, **Codex**
+  from developers.openai.com/codex, or both (news checks and the weekly summary; they
+  count towards your own Claude or ChatGPT plan's limits and no API key is used). You log in from the dashboard, section 5.
 - Optional, **Windows only**: **MetaTrader 5** and **Python 3.12**, to show your
   MT5 account live (section 6).
 
@@ -93,14 +93,17 @@ If the browser does not open by itself, go to **http://127.0.0.1:8787**.
 
 Click **Settings** at the top of the page.
 
-1. **Trends account and rules**: enter the account size for the Trends tab. For the
-   Momentum tab, under **Momentum account**, enter your account size, leverage, risk per trade, total risk
-   limit and maximum number of positions. Each field explains itself. Press
-   **Save settings** at the bottom.
-2. **API keys** (near the bottom): paste your Jev key, press **Save key**, then
+1. **Your money for …**: for each Stocks tab you use, enter the account size and how much
+   of it you are willing to lose on one trade. Press **Save settings** at the bottom.
+   Everything else has standard values, under **Advanced, for your trader**.
+2. **Advanced → API keys** (at its end): paste your Jev key, press **Save key**, then
    **Test**. The key is stored only in the `.env` file on this computer and is
-   never shown in full again. Under **Claude**, press **Check sign-in**.
-3. Close Settings and press **Run scan**.
+   never shown in full again.
+3. Close Settings. Press **Log in to Claude** or **Log in to Codex** at the top and sign in on the page that
+   opens in your browser. The dot turns green by itself. If it is green already, there
+   is nothing to do. One is enough. With both, both check a stock and you see the two
+   answers side by side. The same buttons say how carefully each one checks.
+4. Press **Run scan**.
 
 Scans use completed trading days. Run them after **16:15 New York time** (23:15
 in Bulgaria), when the US market has closed.
@@ -126,7 +129,7 @@ trades.
    ```
 
    It should say "Successfully installed MetaTrader5".
-4. In the dashboard: **Settings → MetaTrader 5 → Use my MT5 account**, then
+4. In the dashboard: **Settings → Advanced → MetaTrader 5 → Use my MT5 account**, then
    **Save settings**.
 5. Press **Run scan**.
 
@@ -157,23 +160,22 @@ The dashboard has two tabs, each with its own lists, paper record and backtest:
   finds no bad news behind the fall.
 
 Each tab is its own account: its own size, **My positions**, risk and targets
-(Settings → Trends for the Trends tab, Settings → Momentum account and Trade plan for Momentum, Settings → Corrections account
-for Corrections). A purchase recorded on one tab never counts on the other.
+(Settings → "Your money for" that tab). A purchase recorded on one tab never counts on the other.
 MetaTrader 5, when on, is the Momentum account. Press **Run scan** on each tab
 you use.
 
 1. **Start**: `start-dashboard.bat` (Windows) or `start-dashboard.command` (Mac).
 2. **Evening**: press **Run scan** and look at **Buy today** and **Watch**. Open
-   a stock to see its plan and reasons. For a news review, press **Check news
-   with Claude** on a stock, or use **Ask Claude about** for several at once.
-   Reviews cost money, so they only run when you ask.
+   a stock to see its plan and reasons. To check its news, press **Check the
+   news** on a stock, or use **Check the news of** for several at once.
+   Checks use some of your plan, so they only run when you ask.
 3. **Trade** yourself, at your broker. With MT5 off (always, on a Mac), press
    **I bought it** on the stock's card so the dashboard counts it. With MT5 on,
    the position appears under **My positions** by itself.
 4. **During the day**: **Update prices** refreshes the positions you recorded
    and brings the paper record up to date.
 5. **Stop**: `stop-dashboard.bat` or `stop-dashboard.command`. If a scan or a
-   Claude review is still running, it asks first.
+   news check is still running, it asks first.
 
 ---
 
@@ -205,8 +207,8 @@ other's records.
 | "MetaTrader 5 is not connected": "No module named 'MetaTrader5'" | Run `py -m pip install MetaTrader5` in PowerShell. The page reconnects within a minute. |
 | "MetaTrader 5 is not connected": "cannot start Python" | Install Python 3.12 (section 6), then stop and start the dashboard. |
 | pip says "No matching distribution found for MetaTrader5" | Your newest Python is too new for the package; see "Several Python versions" below. |
-| The Claude buttons are greyed out | Install Claude Code, start it once and sign in with your Claude account, then restart the dashboard. Settings → Claude → **Check sign-in** says what is missing. |
-| The page says "Jev is off" | Add a Jev key in Settings → API keys. |
+| The "Check the news" buttons are greyed out | Press **Log in to Claude** or **Log in to Codex** at the top of the page. If its program is missing, the button offers a link to get it; restart the dashboard after installing. |
+| The page says "Jev is off" | Add a Jev key in Settings → Advanced → API keys. |
 | The browser did not open | Go to the address the start window showed, normally http://127.0.0.1:8787. |
 
 **Adding a line to `.env`.** Keys you save in the dashboard keep any lines you

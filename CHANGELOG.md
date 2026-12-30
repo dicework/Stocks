@@ -1,5 +1,57 @@
 # Changelog
 
+## [2026-12-30] — The Crypto side
+- **The page now has two sides, Stocks and Crypto.** Each tab has its own address, such as
+  `/#crypto`, so it can be bookmarked.
+- **Ten strategies from the owner's trader**, five for Bitcoin and five for altcoins, with
+  every setting he listed. Signals once a day after 00:00 UTC: BUY, HOLD, SELL, CASH, and
+  WAIT when a coin fits while Bitcoin's rule says cash. Signals only; it never trades.
+- **Also there:** the trader's coin filters and daily scanner score, favourites, live
+  prices, crypto news, one coin against every strategy, a paper record of each strategy
+  against Bitcoin, and past results from 2020 on (`npm run crypto-backtest`).
+- **Most of the ten did worse than holding Bitcoin.** Bitcoin 1, Bitcoin 5 and Altcoin 4
+  beat it over the whole period. The others stay on the page, marked as such.
+- **The trader's $50M filter matters:** MEME, CETUS and BIGTIME, named in an early check by
+  hand, are far below it and never pass.
+- Found only on screen, and fixed: the stock tabs stayed visible on the Crypto side.
+- Fixed: headlines named coins by TradingView's own code (TAOB for TAO, HYPEH for HYPE), so
+  they were missing from those coins' panels. 121 of the 400 largest coins have such a code.
+- **Crypto design polished** by a separate agent, computer and phone, dark and light: the page
+  opens with what to do today, strategies are tabs on their panel, past results are bars,
+  and coin tables become cards on a phone. No rule or number changed.
+- **Search field on both sides**, built by a separate agent: companies of all four Stocks tabs
+  on Stocks, coins of the last scan on Crypto. What is on no list is recognised too, without
+  an opinion on it; a coin that trades on Binance can be added to the favourites. Only the
+  typed letters leave the computer.
+- Fixed after looking at it: "Since then" follows the live price, not the last close; HOLD
+  says that it is not a signal to buy; an error while changing tabs is shown.
+- **Claude's sign-in moved out of Settings** to a button in the top bar: a green or red dot,
+  what is wrong, and "Check again". It is checked when the page opens; that asks Claude
+  nothing and uses none of the plan.
+- **Log in to Claude and to Codex from the page**, one button each, working the same way: the
+  company's own program opens its own login page and the dot turns green by itself. No
+  password, code or token passes through the app. Tried with empty logins up to both login
+  pages; finishing a login is for the owner to test. The reviews do not use Codex yet.
+- **Claude's settings moved from Settings to its own button.** Thoroughness has plain names
+  (Quick to Maximum), each change is saved at once, and "Use Claude" switches every Claude
+  button off without signing out. No value changed. Codex has nothing to set yet.
+- **Codex checks stocks too, as Claude's equal**: the same questions, source check and rules.
+  Whoever is signed in does the check. With both, both do, and their answers stand side by
+  side with a line on whether they agree; a warning from either one counts. If one fails,
+  the other's answer stands. Only on request, as before.
+- **Two choices per AI instead of a page of settings**: use it or not, and how carefully it
+  checks (Quick, Normal, Thorough). The rest is under a closed "Advanced", where the model
+  can be chosen too. Settings opens with the size and risk of each account; everything else
+  is under "Advanced, for your trader".
+- **One value changed:** Claude now has one thoroughness and one number of searches for all
+  Stocks tabs, Normal and 4. Momentum and Corrections had high and 3 before.
+- Tried live with both on BBIO: 53 seconds, 4 searches each, 37 and 52 pages, no source left
+  unchecked. Claude neutral, Codex in favour; the label went from Wait (64) to Buy (74).
+- **Crypto strategies also show their name in trading terms**, as the owner's trader wrote it
+  (EMA 50/200 Trend Filter and so on), so he can recognise them.
+- Checked on screen in Zephium, desktop and phone width: no script errors.
+- 892 tests pass; typecheck clean.
+
 ## [2026-12-27] — World rules and connections
 - **"The world now"** on the Trends tab and as section 10 of the daily report: which big
   price moves of the last year usually help or hurt which companies, and which of the

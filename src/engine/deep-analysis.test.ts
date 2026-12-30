@@ -2,7 +2,7 @@ import { rejects } from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { equal, isNull, throwsMatching } from "../core/testing.ts";
-import type { ClaudeRequest } from "../data/claude-code.ts";
+import type { AiRequest } from "../data/ai.ts";
 import type { Fundamentals, Headline } from "../data/types.ts";
 import {
   buildReviewPayload,
@@ -275,10 +275,13 @@ describe("DeepAnalyst", () => {
   };
 
   it("asks once with the numbers and the search limit, and checks the sources of what comes back", async () => {
-    const asked: ClaudeRequest[] = [];
+    const asked: AiRequest[] = [];
     const analyst = new DeepAnalyst({
+      ai: "codex",
+      model: "gpt-6.3-astra",
       effort: "medium",
       maxWebSearches: 2,
+      standoutMinConviction: 4,
       ask: async (request) => {
         asked.push(request);
         return { output: answer, model: "claude-opus-5-6", queries: ["HF Sinclair news"], pages: ["https://www.reuters.com/refiners-rally/"], listPriceUsd: 0.2 };
@@ -286,7 +289,7 @@ describe("DeepAnalyst", () => {
     });
     const review = await analyst.analyze(input());
     equal(asked.length, 1);
-    equal([asked[0]?.effort, asked[0]?.maxWebSearches], ["medium", 2]);
+    equal([asked[0]?.model, asked[0]?.effort, asked[0]?.maxWebSearches, review.ai], ["gpt-6.3-astra", "medium", 2, "codex"]);
     equal(asked[0]?.prompt.includes('"max_web_searches": 2'), true);
     equal(asked[0]?.prompt.includes('"ticker": "DINO"'), true);
     equal(review.catalysts[0]?.check, "search");
@@ -294,7 +297,7 @@ describe("DeepAnalyst", () => {
   });
 
   it("rejects an answer that does not fit the review", async () => {
-    const analyst = new DeepAnalyst({ ask: async () => ({ output: { ...answer, verdict: "buy" }, model: "m", queries: [], pages: [], listPriceUsd: 0 }) });
+    const analyst = new DeepAnalyst({ ai: "claude", model: "m", effort: "low", maxWebSearches: 1, standoutMinConviction: 4, ask: async () => ({ output: { ...answer, verdict: "buy" }, model: "m", queries: [], pages: [], listPriceUsd: 0 }) });
     await rejects(analyst.analyze(input()), /verdict/);
   });
 });

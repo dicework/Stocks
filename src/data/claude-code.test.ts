@@ -8,7 +8,6 @@ import { equal, isNull, throwsMatching } from "../core/testing.ts";
 import {
   askClaude,
   claudeArguments,
-  type ClaudeRequest,
   describeSignIn,
   explainError,
   findClaude,
@@ -17,8 +16,9 @@ import {
   readEvent,
   subscriptionEnv,
 } from "./claude-code.ts";
+import type { AiRequest } from "./ai.ts";
 
-const request: ClaudeRequest = { system: "sys", prompt: "What happened?", schema: { type: "object" }, effort: "low", maxWebSearches: 2 };
+const request: AiRequest = { system: "sys", prompt: "What happened?", schema: { type: "object" }, model: "claude-opus-5-6", effort: "low", maxWebSearches: 2 };
 
 // The events a real run sends, shortened (Claude Code 2.1.353).
 const INIT = { type: "system", subtype: "init", tools: ["StructuredOutput", "WebSearch"], model: "claude-opus-5-6", apiKeySource: "none" };
@@ -133,15 +133,14 @@ describe("askClaude", () => {
   const print = (events: unknown[]): string => events.map((e) => `console.log(${JSON.stringify(JSON.stringify(e))});`).join("\n");
 
   it("sends the prompt on standard input and returns the checked parts of the stream", async () => {
-    const searched: string[] = [];
     const echo = `let t="";for await (const c of process.stdin) t+=c;${print([INIT, SEARCH, LIMITS, RESULTS])}
       console.log(JSON.stringify({type:"assistant",message:{content:[{type:"tool_use",name:"StructuredOutput",input:{prompt:t,key:process.env.ANTHROPIC_API_KEY??null}}]}}));${print([DONE])}`;
     process.env.ANTHROPIC_API_KEY = "sk-should-not-be-seen";
     try {
-      const answer = await askClaude({ ...request, onSearch: (q) => searched.push(q) }, program("echo", echo));
+      const answer = await askClaude(request, program("echo", echo));
       equal(answer.output, { prompt: "What happened?", key: null });
       equal(answer.pages, ["https://a.example/1", "https://b.example/2"]);
-      equal(searched, ["Sandisk results"]);
+      equal(answer.queries, ["Sandisk results"]);
       equal(planUsage()?.fiveHourPct, 2.1);
     } finally {
       delete process.env.ANTHROPIC_API_KEY;

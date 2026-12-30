@@ -35,7 +35,7 @@ export interface BuyOrder extends PaperOrder {
   maxEntry: number;
   stop: number;
   score: number;
-  /** Whether a Claude review that counted was part of the score. */
+  /** Whether a review that counted was part of the score. */
   reviewed: boolean;
 }
 

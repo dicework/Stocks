@@ -13,10 +13,14 @@ import { fileURLToPath } from "node:url";
 import { type AppConfig, DEFAULT_CONFIG, validateConfig } from "./config.ts";
 import { JevClient } from "./data/jev.ts";
 import { MT5_SUPPORTED } from "./data/mt5.ts";
-import { askClaude, checkSignIn, findClaude } from "./data/claude-code.ts";
+import { AI_NAMES, AI_TITLES, type AiName, type AskAi } from "./data/ai.ts";
+import { AI_PROGRAMS } from "./data/ai-login.ts";
+import { askClaude } from "./data/claude-code.ts";
+import { askCodex } from "./data/codex.ts";
 import { DeepAnalyst } from "./engine/deep-analysis.ts";
 import { TrendAnalyst } from "./engine/trend-review.ts";
-import { deepMerge, mergeOverrides } from "./settings/editable.ts";
+import type { AiClient } from "./pipeline/ask-ais.ts";
+import { deepMerge, mergeOverrides, upgradeOverrides } from "./settings/editable.ts";
 import { applyEnvUpdates, maskSecret, validateSecret } from "./settings/env-file.ts";
 import { withFileRetry, writeJsonAtomic } from "./store/files.ts";
 
@@ -37,7 +41,7 @@ function readOverrides(): Record<string, unknown> {
     throw new Error(`config.json is not valid JSON: ${String(error)}`);
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("config.json must hold an object");
-  return parsed as Record<string, unknown>;
+  return upgradeOverrides(parsed as Record<string, unknown>);
 }
 
 function withOverrides(overrides: Record<string, unknown>): AppConfig {
@@ -108,25 +112,27 @@ export async function testApiKey(name: ApiKeyName): Promise<string> {
   return `Jev answered (model ${response.model})`;
 }
 
-/** Whether Claude Code is on this computer; the sign-in itself is checked by the Test button, which takes a moment. */
-export function claudeInstalled(): boolean {
-  return findClaude() !== null;
-}
-
-/** Checks that Claude Code is signed in with a Claude plan. Uses none of the plan. */
-export function testClaude(): Promise<string> {
-  return checkSignIn();
-}
-
 // ---------------------------------------------------------------- clients
 
 export interface Clients {
   jev: JevClient | null;
-  analyst: DeepAnalyst | null;
-  /** Claude on the Trends tab: company reviews and the weekly summary. */
-  trendAnalyst: TrendAnalyst | null;
+  /** The AIs that are switched on and whose program is on this computer. Whether somebody is signed in is asked before each job. */
+  ais: AiClient[];
   /** Why a layer is off, for the console and the dashboard. */
   notes: string[];
+}
+
+const ASK: Readonly<Record<AiName, AskAi>> = { claude: askClaude, codex: askCodex };
+
+/** One AI with the settings of its panel. */
+function aiClient(name: AiName, config: AppConfig): AiClient {
+  const { model, effort, maxWebSearches, standoutMinConviction } = config.ai[name];
+  const how = { ai: name, ask: ASK[name], model, effort, maxWebSearches };
+  return {
+    name,
+    stocks: new DeepAnalyst({ ...how, standoutMinConviction }),
+    trends: new TrendAnalyst({ ...how, connectionSearches: config.trends.connections.maxWebSearches }),
+  };
 }
 
 export function createClients(config: AppConfig): Clients {
@@ -134,25 +140,21 @@ export function createClients(config: AppConfig): Clients {
 
   const jevKey = process.env.TYPESAFE_API_KEY?.trim();
   const jev = jevKey ? new JevClient({ apiKey: jevKey }) : null;
-  if (jev === null) notes.push("Jev is off: add a Jev key in Settings.");
+  if (jev === null) notes.push("Jev is off: add a Jev key in Settings, under Advanced.");
   if (config.mt5.enabled && !MT5_SUPPORTED) {
     notes.push("MetaTrader 5 is switched on in Settings, but it only works on Windows, so this computer sizes trades from Settings.");
   }
 
-  let analyst: DeepAnalyst | null = null;
-  let trendAnalyst: TrendAnalyst | null = null;
-  if (!config.deepAnalysis.enabled || process.env.DEEP_ANALYSIS === "off") {
-    notes.push("Claude is switched off in Settings.");
-  } else if (!claudeInstalled()) {
-    notes.push("Claude is off: install Claude Code and sign in with your Claude plan (see Settings).");
-  } else {
-    analyst = new DeepAnalyst({
-      effort: config.deepAnalysis.effort,
-      maxWebSearches: config.deepAnalysis.maxWebSearches,
-      standoutMinConviction: config.deepAnalysis.standoutMinConviction,
-    });
-    trendAnalyst = new TrendAnalyst({ ask: askClaude, effort: config.trends.effort, maxWebSearches: config.trends.maxWebSearches, connectionSearches: config.trends.connections.maxWebSearches });
+  const ais: AiClient[] = [];
+  for (const name of AI_NAMES) {
+    if (!config.ai[name].enabled || process.env.DEEP_ANALYSIS === "off") {
+      notes.push(`${AI_TITLES[name]} is switched off (see ${AI_TITLES[name]} at the top of the page).`);
+    } else if (AI_PROGRAMS[name].find() === null) {
+      notes.push(`${AI_TITLES[name]} is off: ${AI_PROGRAMS[name].notInstalled}`);
+    } else {
+      ais.push(aiClient(name, config));
+    }
   }
 
-  return { jev, analyst, trendAnalyst, notes };
+  return { jev, ais, notes };
 }

@@ -7,6 +7,7 @@
  */
 
 import type { TrendsConfig } from "../config.ts";
+import { aiList, aiOf } from "../data/ai.ts";
 import type { CompanyFacts } from "../data/types.ts";
 import { STAGE_NAMES } from "../engine/theme-stage.ts";
 import { THEMES } from "../engine/themes.ts";
@@ -15,7 +16,7 @@ import type { WorldLine } from "../engine/world-rules.ts";
 import type { GoldReport } from "../journal/gold-paper.ts";
 import type { TrendPaperReport } from "../journal/trend-paper.ts";
 import type { PortfolioReport } from "../portfolio/portfolio.ts";
-import { type CompanyView, LABEL_NAMES, type TrendChange, type TrendScan, type TrendView } from "./trends.ts";
+import { type CompanyView, LABEL_NAMES, latestReview, reviewsToFollowUp, type TrendChange, type TrendScan, type TrendView } from "./trends.ts";
 
 const DAY = 86_400_000;
 
@@ -105,7 +106,9 @@ function buyLine(c: CompanyView, equity: number): string {
       : plan.shares === 0
         ? `one share does not fit the risk limits of a ${usd(equity)} account, so the plan is 0 shares`
         : `up to ${plural(plan.shares, "share")} at ${usd(plan.maxEntry)} or less, stop at ${usd(plan.stop)}, which would lose ${usd(plan.riskAmount)}`;
-  const checked = c.reviewCounts && c.review !== null ? `Claude read its news on ${day(c.review.analyzedAt)}` : "its news has not been checked: ask Claude before you act";
+  const counting = c.reviews.filter((r) => r.counts);
+  const last = latestReview(counting);
+  const checked = last !== null ? `${aiList(counting.map((r) => aiOf(r.review)))} read its news on ${day(last.analyzedAt)}` : "its news has not been checked: ask for a news check before you act";
   return `- **Buy** label: ${named(c)}, score ${c.score.total.toFixed(0)}. Plan: ${size}. ${checked.charAt(0).toUpperCase()}${checked.slice(1)}.`;
 }
 
@@ -118,8 +121,8 @@ function attention(input: DailyReportInput, config: TrendsConfig): string[] {
   for (const c of view.companies) if (c.label === "buy") lines.push(buyLine(c, input.portfolio.equity));
   for (const c of view.companies) {
     if (c.askAgain === null || !(c.owned || c.label === "buy")) continue;
-    const points = pointsToCheck(c.review).length;
-    lines.push(`- Ask Claude ${c.review === null ? "" : "again "}about ${named(c)}${c.owned ? ", which you own" : ""}: ${c.askAgain}.${points === 0 ? "" : ` Its ${plural(points, '"Get out if" point is', '"Get out if" points are')} checked only then.`}`);
+    const points = pointsToCheck(reviewsToFollowUp(c.reviews)).length;
+    lines.push(`- Ask for a ${c.reviews.length === 0 ? "" : "new "}news check of ${named(c)}${c.owned ? ", which you own" : ""}: ${c.askAgain}.${points === 0 ? "" : ` Its ${plural(points, '"Get out if" point is', '"Get out if" points are')} checked only then.`}`);
   }
   // Reports move prices most; only the companies something could be done about.
   const soon = view.companies.filter((c) => {
@@ -171,7 +174,7 @@ function closeToBuy(view: TrendView, config: TrendsConfig): string[] {
   if (near.length === 0) return ["No company is close: each one misses more than one condition, or many points."];
   const rows = near
     .slice(0, show)
-    .map((c) => [c.symbol, c.facts.name ?? "", c.score.total.toFixed(0), `${missing(c)[0] ?? ""}${c.worthAsking ? "; a Claude review could add the missing points" : ""}`]);
+    .map((c) => [c.symbol, c.facts.name ?? "", c.score.total.toFixed(0), `${missing(c)[0] ?? ""}${c.worthAsking ? "; a news check could add the missing points" : ""}`]);
   const more = near.length > show ? ["", `${near.length - show} more are on the Trends tab.`] : [];
   return [`${plural(near.length, "company is", "companies are")} one condition away.`, "", ...table(["Stock", "Company", "Score", "What is missing"], rows), ...more];
 }

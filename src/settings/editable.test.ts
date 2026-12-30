@@ -2,7 +2,8 @@ import { describe, it } from "node:test";
 
 import { DEFAULT_CONFIG, validateConfig } from "../config.ts";
 import { equal, throwsMatching } from "../core/testing.ts";
-import { deepMerge, fieldValues, mergeOverrides, readPath, SETTING_FIELDS } from "./editable.ts";
+import { AI_NAMES, AI_TITLES } from "../data/ai.ts";
+import { deepMerge, fieldValues, mergeOverrides, readPath, SETTING_FIELDS, upgradeOverrides } from "./editable.ts";
 
 describe("SETTING_FIELDS", () => {
   it("points every field at a real setting of the right type", () => {
@@ -20,6 +21,45 @@ describe("SETTING_FIELDS", () => {
       equal(f.min === undefined || value >= f.min, true, `${f.path} below min`);
       equal(f.max === undefined || value <= f.max, true, `${f.path} above max`);
     }
+  });
+
+  it("names every choice, where it names any", () => {
+    for (const f of SETTING_FIELDS) if (f.choiceNames !== undefined) equal(Object.keys(f.choiceNames), [...(f.choices ?? [])], f.path);
+  });
+
+  it("gives Claude and Codex the same settings, with the same start", () => {
+    const [claude, codex] = AI_NAMES.map((ai) =>
+      SETTING_FIELDS.filter((f) => f.section === AI_TITLES[ai]).map((f) => ({ ...f, path: f.path.replace(`ai.${ai}.`, ""), section: "", help: "", label: f.label.replace(AI_TITLES[ai], "it"), choices: f.path.endsWith(".model") ? [] : f.choices, choiceNames: null })),
+    );
+    equal(claude, codex);
+    equal(claude?.map((f) => f.path), Object.keys(DEFAULT_CONFIG.ai.claude).sort((a, b) => ["enabled", "effort", "model", "maxWebSearches", "standoutMinConviction"].indexOf(a) - ["enabled", "effort", "model", "maxWebSearches", "standoutMinConviction"].indexOf(b)));
+    equal(SETTING_FIELDS.filter((f) => f.path.startsWith("ai.")).length, 10);
+    equal([DEFAULT_CONFIG.ai.claude, DEFAULT_CONFIG.ai.codex].map(({ model: _model, ...rest }) => rest)[0], [DEFAULT_CONFIG.ai.claude, DEFAULT_CONFIG.ai.codex].map(({ model: _model, ...rest }) => rest)[1]);
+  });
+
+  it("offers the standard model first", () => {
+    for (const ai of AI_NAMES) equal(SETTING_FIELDS.find((f) => f.path === `ai.${ai}.model`)?.choices?.[0], DEFAULT_CONFIG.ai[ai].model);
+  });
+
+  it("puts little in front of the owner: the money, the risk, and two choices per AI", () => {
+    equal(SETTING_FIELDS.filter((f) => f.basic).map((f) => f.path), [
+      "risk.equity", "risk.riskPerTradePct", "dipRisk.equity", "dipRisk.riskPerTradePct",
+      "ai.claude.enabled", "ai.claude.effort", "ai.codex.enabled", "ai.codex.effort", "trends.equity", "trends.riskPerTradePct",
+    ]);
+  });
+});
+
+describe("upgradeOverrides", () => {
+  it("moves Claude's settings of an older file, and leaves the rest where it was", () => {
+    const old = { deepAnalysis: { enabled: false, effort: "max", maxWebSearches: 2, pageConfirmAt: 0.8 }, trends: { effort: "low", maxWebSearches: 6, equity: 5_000 }, risk: { equity: 9_000 } };
+    const now = upgradeOverrides(old);
+    equal(now, { deepAnalysis: { pageConfirmAt: 0.8 }, trends: { equity: 5_000 }, risk: { equity: 9_000 }, ai: { claude: { enabled: false, effort: "high", maxWebSearches: 2 } } });
+    validateConfig(deepMerge(DEFAULT_CONFIG, now));
+    equal(upgradeOverrides(now), now);
+  });
+  it("leaves a file without them alone", () => {
+    const file = { risk: { equity: 9_000 } };
+    equal(upgradeOverrides(file), file);
   });
 });
 
@@ -50,10 +90,10 @@ describe("mergeOverrides", () => {
   });
 
   it("produces a config that merges and validates", () => {
-    const config = deepMerge(DEFAULT_CONFIG, mergeOverrides({}, DEFAULT_CONFIG, { "risk.leverage": 2, "deepAnalysis.effort": "medium" }));
+    const config = deepMerge(DEFAULT_CONFIG, mergeOverrides({}, DEFAULT_CONFIG, { "risk.leverage": 2, "ai.codex.effort": "high" }));
     validateConfig(config);
     equal(config.risk.leverage, 2);
-    equal(config.deepAnalysis.effort, "medium");
+    equal([config.ai.codex.effort, config.ai.claude.effort], ["high", "medium"]);
     equal(fieldValues(config)["risk.leverage"], 2);
   });
 
@@ -68,7 +108,7 @@ describe("mergeOverrides", () => {
     throwsMatching(() => mergeOverrides({}, DEFAULT_CONFIG, { "risk.maxOpenPositions": 2.5 }), /whole number/);
     throwsMatching(() => mergeOverrides({}, DEFAULT_CONFIG, { "risk.equity": "10000" }), /must be a number/);
     throwsMatching(() => mergeOverrides({}, DEFAULT_CONFIG, { "funnel.jevAffectsRanking": 1 }), /on or off/);
-    throwsMatching(() => mergeOverrides({}, DEFAULT_CONFIG, { "deepAnalysis.effort": "extreme" }), /must be one of/);
+    throwsMatching(() => mergeOverrides({}, DEFAULT_CONFIG, { "ai.claude.effort": "extreme" }), /must be one of/);
   });
 });
 

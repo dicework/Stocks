@@ -1,4 +1,5 @@
 import { fingerprint } from "./core/math.ts";
+import { AI_EFFORTS, AI_NAMES, type AiEffort, type AiName } from "./data/ai.ts";
 
 /**
  * Every tunable number in the system, in one place.
@@ -146,19 +147,24 @@ export interface JournalConfig {
   maxHoldingDays: number;
 }
 
-export interface DeepAnalysisConfig {
-  /**
-   * Makes the on-demand Claude review available in the dashboard. It never runs
-   * as part of a scan; it needs Claude Code signed in with a Claude plan.
-   */
+/** How one AI, Claude or Codex, is used. Each has its own, set in its panel at the top of the page. */
+export interface AiSettings {
+  /** Lets the dashboard ask it. It never runs as part of a scan, and it needs its program signed in with the owner's plan. */
   enabled: boolean;
-  effort: "low" | "medium" | "high" | "xhigh" | "max";
+  /** The model's name as its program knows it. */
+  model: string;
+  effort: AiEffort;
+  /** Most web searches for one news check. */
   maxWebSearches: number;
   /**
    * Conviction (1-5) a supportive review needs for the dashboard's "Strong" label.
    * The label also requires every point to be backed by a checked source.
    */
   standoutMinConviction: number;
+}
+
+/** How the pages a review cites are checked, whichever AI made it. */
+export interface DeepAnalysisConfig {
   /**
    * Jev reads the page each point cites and answers how likely it is that the page
    * states the point. From this probability, with every figure of the point found on
@@ -219,9 +225,9 @@ export interface TrendWeights {
   value: number;
   /** Strength against its theme and the market. */
   strength: number;
-  /** Buying by insiders and big funds, as found by a Claude review. */
+  /** Buying by insiders and big funds, as found by a review. */
   insiders: number;
-  /** New shares being sold, and bad news found by a Claude review. */
+  /** New shares being sold, and bad news found by a review. */
   risk: number;
 }
 
@@ -242,9 +248,9 @@ export interface TrendsConfig {
   minDaysToEarnings: number;
   /** Every company is looked at again this often, and after each earnings report. */
   reviewEveryDays: number;
-  /** A Claude review keeps shaping the score and label for this many days. */
+  /** A review keeps shaping the score and label for this many days. */
   reviewCountsDays: number;
-  /** Headlines this recent are given to a Claude review. */
+  /** Headlines this recent are given to a review. */
   newsLookbackDays: number;
   stage: {
     /** Companies with prices a theme needs before it gets a stage. */
@@ -307,15 +313,12 @@ export interface TrendsConfig {
     /** Nor is one seen in fewer months than this: they overlap, so a few can all be one event. */
     minMonths: number;
   };
-  /** Who a company is connected to, looked up by Claude together with a review. */
+  /** Who a company is connected to, looked up together with a review. */
   connections: {
     /** Customers and competitors change slowly, so they are looked up again only after this many days. */
     refreshEveryDays: number;
     maxWebSearches: number;
   };
-  /** How a Claude review and the weekly summary run. */
-  effort: DeepAnalysisConfig["effort"];
-  maxWebSearches: number;
 }
 
 /** What each part of a Gold mines score is worth; the weights sum to 1. */
@@ -376,6 +379,65 @@ export interface GoldConfig {
   judgeAfterPicks: number;
 }
 
+export interface CoinScoreWeights {
+  strength: number;
+  momentum: number;
+  trend: number;
+  volume: number;
+  breakout: number;
+}
+
+/**
+ * The Crypto side. The strategies' own numbers are not here: they are the settings the
+ * page offers, declared next to each rule in engine/crypto-strategies.ts.
+ */
+export interface CryptoConfig {
+  /** Value of all coins in circulation, in dollars. */
+  minMarketCap: number;
+  /** Dollars traded in 24 hours on all exchanges together. */
+  minDollarVolume: number;
+  minHistoryDays: number;
+  /** Two sources disagreeing on a coin's price by more than this, in percent, may mean two coins with one ticker. */
+  maxPriceGapPct: number;
+  /** The scanner's score. */
+  weights: CoinScoreWeights;
+  /** Altcoins held at once in the paper record and the past-results test; each gets an equal part of the money. */
+  maxCoins: number;
+  /** Fee and slippage for one side of a trade, in percent. */
+  bitcoinCostPct: number;
+  altcoinCostPct: number;
+  /** Runs the daily scan by itself while the dashboard is open. */
+  autoScan: boolean;
+  /** Minutes after 00:00 UTC before the day's candles are read. */
+  scanDelayMinutes: number;
+  /** How often live prices refresh, in seconds. */
+  liveSeconds: number;
+  backtest: {
+    from: string;
+    /** Results are also given from this date on, to show whether a rule still works after the first boom. */
+    recentFrom: string;
+    /** Past volume is known for Binance only; this much there passes about as many coins as minDollarVolume does worldwide. */
+    minBinanceVolume: number;
+  };
+}
+
+/** The search field at the top of the page. It shapes no list and no signal. */
+export interface SearchConfig {
+  /** Results shown at once, our own lists and the rest together. */
+  maxResults: number;
+  /** Of those, how many places are kept for what is on none of our lists. */
+  outsidePlaces: number;
+  /** Letters needed before anything outside this computer is asked, and the most one search may hold. */
+  minLetters: number;
+  maxLetters: number;
+  /** The pause in typing before the question goes out, in milliseconds. */
+  pauseMs: number;
+  /** How long an answer from outside is used again. */
+  keepMinutes: number;
+  /** A coin priced further than this from Binance's coin with the same short name, in percent, is a different coin. */
+  maxCoinPriceGapPct: number;
+}
+
 /** The correction strategy: strong stocks bought in a pullback, before the trend has resumed. */
 export interface DipConfig {
   trigger: DipTrigger;
@@ -430,6 +492,7 @@ export interface AppConfig {
   regime: MarketRegimeConfig;
   journal: JournalConfig;
   news: NewsConfig;
+  ai: Record<AiName, AiSettings>;
   deepAnalysis: DeepAnalysisConfig;
   mt5: Mt5Config;
   dip: DipConfig;
@@ -437,6 +500,8 @@ export interface AppConfig {
   dipRisk: RiskConfig;
   trends: TrendsConfig;
   gold: GoldConfig;
+  crypto: CryptoConfig;
+  search: SearchConfig;
   /** Bars of daily history to request per symbol. */
   historyBars: number;
 }
@@ -533,11 +598,13 @@ export const DEFAULT_CONFIG: AppConfig = {
     maxArticleChars: 6000,
   },
 
+  // The same start for both, so their answers can be compared fairly.
+  ai: {
+    claude: { enabled: true, model: "claude-opus-5-6", effort: "medium", maxWebSearches: 4, standoutMinConviction: 4 },
+    codex: { enabled: true, model: "gpt-6.3-astra", effort: "medium", maxWebSearches: 4, standoutMinConviction: 4 },
+  },
+
   deepAnalysis: {
-    enabled: true,
-    effort: "high",
-    maxWebSearches: 3,
-    standoutMinConviction: 4,
     pageConfirmAt: 0.7,
     pageRejectBelow: 0.3,
     pageMaxChunks: 3,
@@ -629,8 +696,6 @@ export const DEFAULT_CONFIG: AppConfig = {
     // Round numbers chosen before the rules were measured with them, not the ones that fit best.
     world: { bigMovePct: 20, bigDollarPct: 5, bigRatePoints: 0.5, minHeldPct: 60, minMonths: 24 },
     connections: { refreshEveryDays: 90, maxWebSearches: 4 },
-    effort: "medium",
-    maxWebSearches: 4,
   },
 
   // Set by judgement from studies of past big winners (see PROJECT.md), not fitted to prices and not proven.
@@ -659,17 +724,40 @@ export const DEFAULT_CONFIG: AppConfig = {
     noPriceDays: 30,
     judgeAfterPicks: 20,
   },
+  crypto: {
+    minMarketCap: 50_000_000,
+    minDollarVolume: 10_000_000,
+    minHistoryDays: 365,
+    maxPriceGapPct: 5,
+    weights: { strength: 0.25, momentum: 0.2, trend: 0.2, volume: 0.2, breakout: 0.15 },
+    maxCoins: 10,
+    bitcoinCostPct: 0.15,
+    altcoinCostPct: 0.3,
+    autoScan: true,
+    scanDelayMinutes: 10,
+    liveSeconds: 15,
+    backtest: { from: "2020-01-01", recentFrom: "2022-01-01", minBinanceVolume: 1_500_000 },
+  },
+  search: {
+    maxResults: 8,
+    outsidePlaces: 2,
+    minLetters: 2,
+    maxLetters: 40,
+    pauseMs: 350,
+    keepMinutes: 10,
+    maxCoinPriceGapPct: 50,
+  },
 
   historyBars: 400,
 };
 
 /**
  * A fingerprint of the settings that shape one list's scan, and nothing else: the
- * other tabs' settings, Claude's and the MT5 link's leave it as it is (a switch
+ * other tabs' settings, the AIs' and the MT5 link's leave it as it is (a switch
  * of MT5 itself has its own warning). A scan keeps the key it was made with.
  */
 export function scanSettingsKey(config: AppConfig, strategy: Strategy): string {
-  const { deepAnalysis: _claude, mt5: _mt5, dipRisk: _dipAccount, trends: _trends, gold: _gold, dip, ...rules } = configFor(config, strategy);
+  const { ai: _ai, deepAnalysis: _pages, mt5: _mt5, dipRisk: _dipAccount, trends: _trends, gold: _gold, crypto: _crypto, search: _search, dip, ...rules } = configFor(config, strategy);
   return fingerprint(JSON.stringify(strategy === "dip" ? { ...rules, dip } : rules));
 }
 
@@ -690,7 +778,7 @@ export function configFor(config: AppConfig, strategy: Strategy): AppConfig {
 }
 
 /** Fails fast at startup rather than silently producing scores that cannot reach 100. */
-export function assertWeightsSumToOne(weights: ScoreWeights | DipWeights | TrendWeights | GoldWeights): void {
+export function assertWeightsSumToOne(weights: ScoreWeights | DipWeights | TrendWeights | GoldWeights | CoinScoreWeights): void {
   const total = Object.values(weights).reduce((acc: number, w: number) => acc + w, 0);
   if (Math.abs(total - 1) > 1e-9) {
     throw new Error(
@@ -755,10 +843,16 @@ export function validateConfig(config: AppConfig): void {
   if (!Number.isInteger(news.maxArticleChars) || news.maxArticleChars < 500 || news.maxArticleChars > 20_000) {
     throw new Error("news.maxArticleChars must be a whole number from 500 to 20000");
   }
-  // A review without search could only repeat the model's memory, which is exactly
-  // where stale or invented news would come from.
-  if (!Number.isInteger(deepAnalysis.maxWebSearches) || deepAnalysis.maxWebSearches < 1) {
-    throw new Error("deepAnalysis.maxWebSearches must be at least 1");
+  for (const name of AI_NAMES) {
+    const { model, effort, maxWebSearches, standoutMinConviction } = config.ai[name];
+    if (!/^[a-z0-9][a-z0-9.-]*$/.test(model)) throw new Error(`ai.${name}.model must be a model's name`);
+    if (!AI_EFFORTS.includes(effort)) throw new Error(`ai.${name}.effort must be one of ${AI_EFFORTS.join(", ")}`);
+    // A review without search could only repeat the model's memory, which is exactly
+    // where stale or invented news would come from.
+    if (!Number.isInteger(maxWebSearches) || maxWebSearches < 1 || maxWebSearches > 10) throw new Error(`ai.${name}.maxWebSearches must be a whole number from 1 to 10`);
+    if (!Number.isInteger(standoutMinConviction) || standoutMinConviction < 1 || standoutMinConviction > 5) {
+      throw new Error(`ai.${name}.standoutMinConviction must be a whole number from 1 to 5`);
+    }
   }
   const { mt5 } = config;
   if (!Number.isInteger(mt5.pollSeconds) || mt5.pollSeconds < 2 || mt5.pollSeconds > 60) {
@@ -769,10 +863,6 @@ export function validateConfig(config: AppConfig): void {
     throw new Error("mt5.earningsWarningDays must be a whole number of days");
   }
   if (!(mt5.oversizeAlertMultiple >= 1)) throw new Error("mt5.oversizeAlertMultiple must be at least 1");
-  const conviction = deepAnalysis.standoutMinConviction;
-  if (!Number.isInteger(conviction) || conviction < 1 || conviction > 5) {
-    throw new Error("deepAnalysis.standoutMinConviction must be a whole number from 1 to 5");
-  }
   if (!(deepAnalysis.pageRejectBelow > 0 && deepAnalysis.pageRejectBelow < deepAnalysis.pageConfirmAt && deepAnalysis.pageConfirmAt <= 1)) {
     throw new Error("deepAnalysis.pageRejectBelow must be above 0 and below deepAnalysis.pageConfirmAt, which must be at most 1");
   }
@@ -788,6 +878,51 @@ export function validateConfig(config: AppConfig): void {
   validateDip(config.dip);
   validateTrends(config.trends);
   validateGold(config.gold, config.costs);
+  validateCrypto(config.crypto);
+  validateSearch(config.search);
+}
+
+function validateCrypto(c: CryptoConfig): void {
+  assertWeightsSumToOne(c.weights);
+  const within = (name: string, value: number, lo: number, hi: number): void => {
+    if (!Number.isFinite(value) || value < lo || value > hi) throw new Error(`crypto.${name} must be from ${lo} to ${hi}, got ${value}`);
+  };
+  const whole = (name: string, value: number, lo: number, hi: number): void => {
+    within(name, value, lo, hi);
+    if (!Number.isInteger(value)) throw new Error(`crypto.${name} must be a whole number, got ${value}`);
+  };
+  within("minMarketCap", c.minMarketCap, 0, 1e13);
+  within("minDollarVolume", c.minDollarVolume, 0, 1e12);
+  // The longest average needs 200 days before it means anything.
+  whole("minHistoryDays", c.minHistoryDays, 200, 900);
+  within("maxPriceGapPct", c.maxPriceGapPct, 0.5, 50);
+  whole("maxCoins", c.maxCoins, 1, 50);
+  within("bitcoinCostPct", c.bitcoinCostPct, 0, 5);
+  within("altcoinCostPct", c.altcoinCostPct, 0, 5);
+  if (typeof c.autoScan !== "boolean") throw new Error("crypto.autoScan must be on or off");
+  whole("scanDelayMinutes", c.scanDelayMinutes, 1, 720);
+  whole("liveSeconds", c.liveSeconds, 5, 300);
+  within("backtest.minBinanceVolume", c.backtest.minBinanceVolume, 0, 1e12);
+  const { from, recentFrom } = c.backtest;
+  for (const [name, value] of Object.entries({ from, recentFrom })) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value))) throw new Error(`crypto.backtest.${name} must be a date such as 2020-01-01, got ${value}`);
+  }
+  if (from >= recentFrom) throw new Error("crypto.backtest.from must be before crypto.backtest.recentFrom");
+}
+
+function validateSearch(s: SearchConfig): void {
+  const whole = (name: keyof SearchConfig, lo: number, hi: number): void => {
+    if (!Number.isInteger(s[name]) || s[name] < lo || s[name] > hi) throw new Error(`search.${name} must be a whole number from ${lo} to ${hi}, got ${s[name]}`);
+  };
+  whole("maxResults", 2, 20);
+  // At least one place each, or one side could never be seen.
+  whole("outsidePlaces", 1, s.maxResults - 1);
+  // One letter fits thousands of companies, and would be asked for with every word typed.
+  whole("minLetters", 2, 10);
+  whole("maxLetters", s.minLetters, 100);
+  whole("pauseMs", 100, 5000);
+  whole("keepMinutes", 1, 1440);
+  if (!Number.isFinite(s.maxCoinPriceGapPct) || s.maxCoinPriceGapPct < 5 || s.maxCoinPriceGapPct > 95) throw new Error(`search.maxCoinPriceGapPct must be from 5 to 95, got ${s.maxCoinPriceGapPct}`);
 }
 
 function validateGold(g: GoldConfig, costs: CostConfig): void {
@@ -882,7 +1017,6 @@ function validateTrends(t: TrendsConfig): void {
   whole("connections.refreshEveryDays", t.connections.refreshEveryDays, 1, 365);
   // Without search these could only repeat the model's memory.
   whole("connections.maxWebSearches", t.connections.maxWebSearches, 1, 10);
-  whole("maxWebSearches", t.maxWebSearches, 1, 10);
 }
 
 const DIP_TRIGGERS: readonly DipTrigger[] = ["oversold-close", "reversal-day", "reclaim-fast"];

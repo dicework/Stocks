@@ -17,11 +17,12 @@ import {
   symbolList,
 } from "./data/mt5.ts";
 import type { Bar } from "./core/indicators.ts";
+import { AI_TITLES, aiList, aiOf } from "./data/ai.ts";
 import type { JevClient } from "./data/jev.ts";
 import type { MarketDataProvider } from "./data/types.ts";
 import { type BrokerIndex, brokerIndex } from "./engine/broker.ts";
 import type { PortfolioState } from "./engine/decision.ts";
-import type { DeepAnalysis, DeepAnalyst } from "./engine/deep-analysis.ts";
+import type { DeepAnalysis, DeepAnalysisInput } from "./engine/deep-analysis.ts";
 import { selectHeadlines } from "./engine/headlines.ts";
 import { ARTICLE_QUESTIONS_VERSION, type ArticleCheck, newsOutcome } from "./engine/jev.ts";
 import {
@@ -40,6 +41,7 @@ import {
   type Journal,
   withoutPendingFrom,
 } from "./journal/journal.ts";
+import { type AiClient, type Answers, askEach } from "./pipeline/ask-ais.ts";
 import { checkSources } from "./pipeline/check-sources.ts";
 import { findCandidate, type SavedReview, tagJournalWithReview, withSavedReviews } from "./pipeline/review.ts";
 import { mapLimit, newYorkDate, runScan, SCAN_VERSION, type ScanAccount, type ScanResult } from "./pipeline/scan.ts";
@@ -282,8 +284,9 @@ export function recordReadySignals(journal: Journal, scan: ScanResult): Journal 
         score: c.technical.score,
         setup: c.technical.setup.type,
         jevNews: newsOutcome(c.jev),
-        deepVerdict: c.deep?.verdict ?? null,
-        deepConviction: c.deep?.conviction ?? null,
+        // Reviews come after the scan and are added then; see tagJournalWithReview.
+        deepVerdict: null,
+        deepConviction: null,
       },
     });
   }
@@ -322,21 +325,21 @@ interface ReviewFile {
   reviews: SavedReview[];
 }
 
-/** Every Claude review made so far, oldest first. */
+/** Every review made so far by either AI, oldest first. */
 export function loadReviews(): SavedReview[] {
   const file = readJson<ReviewFile | null>(paths.claudeReviews, null);
   if (file !== null) return Array.isArray(file.reviews) ? file.reviews : [];
-  // Until the first review is saved on its own, reviews live only in the latest scan.
-  const scan = readJson<ScanResult | null>(paths.latestScan, null);
+  // Before reviews were saved on their own, Claude's lived only in the latest scan.
+  const scan = readJson<{ asOfDate: string; candidates: Array<{ fundamentals: { symbol: string }; deep?: DeepAnalysis | null; deepFrom?: { scanDate: string } | null }> } | null>(paths.latestScan, null);
   if (scan === null) return [];
   return scan.candidates.flatMap((c) =>
     c.deep ? [{ symbol: c.fundamentals.symbol, scanDate: c.deepFrom?.scanDate ?? scan.asOfDate, review: c.deep }] : [],
   );
 }
 
-/** Keeps a review for good. */
-function saveReview(saved: SavedReview): void {
-  writeJsonAtomic(paths.claudeReviews, { reviews: [...loadReviews(), saved] } satisfies ReviewFile);
+/** Keeps reviews for good. */
+function saveReviews(saved: readonly SavedReview[]): void {
+  writeJsonAtomic(paths.claudeReviews, { reviews: [...loadReviews(), ...saved] } satisfies ReviewFile);
 }
 
 /** A reading older than this is taken again before a scan relies on it. */
@@ -435,9 +438,7 @@ export async function runDailyScan(
   // A review keeps counting for as long as the list reads news: 14 days here, a month for corrections.
   const scan = withSavedReviews(fresh, loadReviews(), configFor(config, strategy).news.lookbackDays);
   for (const c of scan.candidates) {
-    if (c.deep !== null && c.deepFrom?.scanDate === scan.asOfDate) {
-      journal = tagJournalWithReview(journal, c.fundamentals.symbol, scan.asOfDate, c.deep);
-    }
+    for (const r of c.reviews) if (r.scanDate === scan.asOfDate) journal = tagJournalWithReview(journal, c.fundamentals.symbol, scan.asOfDate, r.review);
   }
 
   writeJsonAtomic(files.scan(scan.asOfDate), scan);
@@ -449,19 +450,19 @@ export async function runDailyScan(
 }
 
 /**
- * Runs Claude's review of one stock from a list's latest scan, on request. The
- * review is kept for good, shown with that list's latest scan, and recorded on
+ * Has each of `ais` review one stock from a list's latest scan, on request. The
+ * reviews are kept for good, shown with that list's latest scan, and recorded on
  * the stock's paper trade from the reviewed scan, if any.
  */
 export async function runDeepReview(
   symbol: string,
-  analyst: DeepAnalyst,
+  ais: readonly AiClient[],
   provider: MarketDataProvider,
   config: AppConfig,
   log: (message: string) => void,
   strategy: Strategy = "momentum",
   jev: JevClient | null = null,
-): Promise<DeepAnalysis> {
+): Promise<Answers<DeepAnalysis>> {
   const files = strategyPaths(strategy);
   const rules = configFor(config, strategy);
   const scan = readJson<ScanResult | null>(files.latestScan, null);
@@ -478,9 +479,9 @@ export async function runDeepReview(
     log(`Could not load fresh headlines (${error instanceof Error ? error.message : String(error)}); using the scan's`);
   }
 
-  log(`Claude is researching ${candidate.fundamentals.symbol}`);
+  log(`${aiList(ais.map((a) => a.name))} ${ais.length === 1 ? "is" : "are"} researching ${candidate.fundamentals.symbol}`);
   const plan = candidate.scanDecision.plan;
-  const analysed = await analyst.analyze({
+  const question: DeepAnalysisInput = {
     technical: candidate.technical,
     fundamentals: candidate.fundamentals,
     decision: { status: candidate.scanDecision.status, reasons: candidate.scanDecision.reasons },
@@ -500,37 +501,43 @@ export async function runDeepReview(
     headlines,
     dataAsOfDate: scan.asOfDate,
     reviewDate: newYorkDate(Date.now()),
+  };
+  const result = await askEach(ais, async (ai): Promise<DeepAnalysis> => {
+    const review = await ai.stocks.analyze(question);
+    try {
+      return await checkSources(review, {
+        company: candidate.fundamentals.name ?? candidate.fundamentals.symbol,
+        headlines,
+        provider,
+        jev,
+        config,
+        log,
+      });
+    } catch (error) {
+      // The review has used up part of the plan, so a failure here must not lose it.
+      log(`Could not check the sources (${error instanceof Error ? error.message : String(error)}); the review is kept as it is`);
+      return review;
+    }
   });
 
-  // The review has used up part of the plan, so a failure here must not lose it.
-  let review = analysed;
-  try {
-    review = await checkSources(analysed, {
-      company: candidate.fundamentals.name ?? candidate.fundamentals.symbol,
-      headlines,
-      provider,
-      jev,
-      config,
-      log,
-    });
-  } catch (error) {
-    log(`Could not check Claude's sources (${error instanceof Error ? error.message : String(error)}); the review is kept as it is`);
-  }
-
-  // Saved on its own first: it cannot be had again for free, and a scan may replace the scan file at any moment.
-  saveReview({ symbol: candidate.fundamentals.symbol, scanDate: scan.asOfDate, review, strategy });
+  // Saved on their own first: they cannot be had again for free, and a scan may replace the scan file at any moment.
+  saveReviews(result.answers.map((review) => ({ symbol: candidate.fundamentals.symbol, scanDate: scan.asOfDate, review, strategy })));
 
   // Re-read before writing: the scan file is the source of truth, not the copy
   // loaded a minute ago before the model call.
   const latest = readJson<ScanResult | null>(files.latestScan, null);
   if (latest !== null && latest.version === SCAN_VERSION) {
-    if (latest.generatedAt !== scan.generatedAt) log("A new scan finished while Claude worked; the review is kept and shown with it");
+    if (latest.generatedAt !== scan.generatedAt) log("A new scan finished during the news check; the result is kept and shown with it");
     const updated = withSavedReviews(latest, loadReviews(), rules.news.lookbackDays);
     writeJsonAtomic(files.scan(updated.asOfDate), updated);
     writeJsonAtomic(files.latestScan, updated);
   }
-  writeJsonAtomic(files.journal, tagJournalWithReview(loadJournal(config, strategy), candidate.fundamentals.symbol, scan.asOfDate, review));
+  writeJsonAtomic(
+    files.journal,
+    result.answers.reduce((journal, review) => tagJournalWithReview(journal, candidate.fundamentals.symbol, scan.asOfDate, review), loadJournal(config, strategy)),
+  );
 
-  log(`${candidate.fundamentals.symbol}: ${review.verdict.replace("_", " ")}`);
-  return review;
+  for (const review of result.answers) log(`${candidate.fundamentals.symbol}, ${AI_TITLES[aiOf(review)]}: ${review.verdict.replace("_", " ")}`);
+  for (const f of result.failed) log(`${AI_TITLES[f.ai]} gave no answer: ${f.message}`);
+  return result;
 }
