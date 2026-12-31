@@ -1,15 +1,16 @@
 /**
  * What the search field knows: every stock on the four Stocks tabs with what each tab says
- * about it, every coin of the last scan, and how things found outside those lists are told
- * apart from them.
+ * about it, every coin of the last scan, the well-known market indexes, and how things found
+ * outside those lists are told apart from them.
  *
- * It repeats what the tabs already decided and judges nothing itself. Something found
- * outside carries no label at all, because the app never looked at it.
+ * It repeats what the tabs already decided and judges nothing itself. An index, or something
+ * found outside, carries no label at all, because the app never judged it.
  */
 
-import type { Named } from "../core/search.ts";
+import { type Fit, fitOf, isTyped, type Named, type Query, readQuery, startsName } from "../core/search.ts";
 import type { FoundCoin, FoundStock } from "../data/types.ts";
 import type { Status } from "./decision.ts";
+import { INDEXES, type MarketIndex } from "./indexes.ts";
 import type { TrendLabel } from "./trend-label.ts";
 
 /** In the order a result leads to them. Gold mines comes last: it is the one tab without a panel per company. */
@@ -68,6 +69,39 @@ export function listedCoins(coins: readonly { symbol: string; name: string; mark
     { symbol: "BTC", name: "Bitcoin", refused: null },
     ...[...coins].sort((a, b) => (b.marketCap ?? 0) - (a.marketCap ?? 0)).map(({ symbol, name, refused }) => ({ symbol, name, refused })),
   ];
+}
+
+/** `fit` is 0 when exactly this index was typed, by its short name or any of its names. */
+export type FoundIndex = Omit<MarketIndex, "also"> & { fit: Fit };
+
+/** With fewer letters only the start of a name counts: "com" is on the way to Comcast, not to the Nasdaq Composite. */
+const ANY_WORD_FROM = 5;
+
+/**
+ * The indexes that fit, the best first and the best known first between equals. The word
+ * "index" itself does not count, so "dax index" finds the DAX and "indexes" finds them all.
+ * A country finds its indexes once it is typed in full.
+ */
+export function findIndexes(query: Query, indexes: readonly MarketIndex[] = INDEXES): FoundIndex[] {
+  const words = query.words.replace(/(^| )(index|indexes|indices)$/, "");
+  const typed = words === query.words ? query : readQuery(words);
+  return indexes
+    .flatMap(({ also, ...index }): FoundIndex[] => {
+      const fit = typed === null ? 2 : indexFit(index, also, typed);
+      return fit === null ? [] : [{ ...index, fit }];
+    })
+    .sort((a, b) => a.fit - b.fit);
+}
+
+function indexFit(index: Omit<MarketIndex, "also">, also: readonly string[], query: Query): Fit | null {
+  const names = [index.name, ...also].map((name): Named => ({ symbol: index.symbol, name }));
+  if (names.some((n) => isTyped(n, query))) return 0;
+  const fits = names.map((n) => {
+    const fit = fitOf(n, query);
+    return fit === 2 && query.letters.length < ANY_WORD_FROM && !startsName(n, query) ? null : fit;
+  });
+  if (fits.includes(1)) return 1;
+  return fits.includes(2) || isTyped({ symbol: "", name: index.place }, query) ? 2 : null;
 }
 
 export interface OutsideStock extends Named {

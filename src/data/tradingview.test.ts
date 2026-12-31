@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 
 import { closeTo, equal, isNull, throwsMatching } from "../core/testing.ts";
-import { COMPANY_COLUMNS, forwardGrowthPct, isDailyBarComplete, SMALL_COMPANY_COLUMNS, storyText, toBars, toCloses, toCompanyFacts, toHeadlines, toSmallCompanyFacts } from "./tradingview.ts";
+import { COMPANY_COLUMNS, forwardGrowthPct, isDailyBarComplete, SMALL_COMPANY_COLUMNS, storyText, toBars, toCloses, toCompanyFacts, toHeadlines, toSmallCompanyFacts, toQuote } from "./tradingview.ts";
 
 const utc = (iso: string): number => Date.parse(iso);
 
@@ -236,5 +236,20 @@ describe("toCompanyFacts", () => {
     equal(facts({ share_buyback_ratio_fy: -63.39 }).shareCountGrowthPct, 63.39);
     equal(facts({ share_buyback_ratio_fy: 0.71 }).shareCountGrowthPct, -0.71);
     isNull(facts({}).shareCountGrowthPct);
+  });
+});
+
+describe("toQuote", () => {
+  const row = ["Eli Lilly and Company", 1350.39, 1342, 1338.61, 1798554600, "market"];
+
+  it("reads the current price and whether the market was open", () => {
+    equal(toQuote("NYSE:LLY", row), { name: "Eli Lilly and Company", price: 1350.39, open: 1342, low: 1338.61, time: 1798554600000, trading: true });
+    equal(toQuote("NYSE:LLY", [...row.slice(0, 5), "pre_market"]).trading, false);
+    equal(toQuote("NYSE:LLY", [...row.slice(0, 5), null]).trading, false);
+  });
+
+  it("refuses a price that is missing or does not fit the day", () => {
+    throwsMatching(() => toQuote("NYSE:LLY", ["Eli Lilly", null, 1342, 1338.61, 1798554600, "market"]), /could not be read/);
+    throwsMatching(() => toQuote("NYSE:LLY", ["Eli Lilly", 1300, 1342, 1338.61, 1798554600, "market"]), /could not be read/);
   });
 });

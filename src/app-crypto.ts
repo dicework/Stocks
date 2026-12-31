@@ -8,6 +8,7 @@ import { CRYPTO_BACKTEST_VERSION, type CryptoBacktest, setupOf } from "./backtes
 import type { AppConfig } from "./config.ts";
 import { closedBars, type CoinBar, CoinHistory, DAY_MS, dayText, lastClosedDay } from "./core/coin-history.ts";
 import type { CryptoDataProvider } from "./data/types.ts";
+import { type CoinPair, compareCoins } from "./engine/crypto-compare.ts";
 import { type ScannerRow, scanCoins } from "./engine/crypto-scanner.ts";
 import { coinAgainst, type CoinView, signalsAt, type StrategySignals } from "./engine/crypto-signals.ts";
 import { bitcoinSwitch, type Market, readSettings, type Settings, settingsKey, STRATEGIES, standardSettings, type StrategyDef, strategyById, strongerThanBitcoin } from "./engine/crypto-strategies.ts";
@@ -329,6 +330,7 @@ export function cryptoState(config: AppConfig): unknown {
   return {
     scan: l === null ? null : { day: dayText(l.scan.day), generatedAt: l.scan.generatedAt, candlesAt: l.scan.candlesAt, steps: l.scan.steps, problems: l.scan.problems, due: cryptoScanDue(l.scan, Date.now(), config.crypto.scanDelayMinutes), filtersChanged: JSON.stringify(l.scan.filters) !== JSON.stringify(filtersOf(config)) },
     names,
+    comparable: l === null ? [] : comparableCoins(l).map((c) => c.symbol).sort(),
     useSwitch: choices.useSwitch,
     switchOn: l === null ? null : bitcoinSwitch(l.market.bitcoin)(l.scan.day),
     bitcoin: l === null ? null : bitcoinFacts(l),
@@ -385,6 +387,22 @@ export function cryptoCoin(config: AppConfig, symbol: string): unknown {
     scanner: l.scanner.find((r) => r.symbol === symbol) ?? null,
     strategies: views,
   };
+}
+
+const comparableCoins = (l: Loaded): CoinHistory[] => [l.market.bitcoin, ...l.market.coins].filter((c) => c.at(l.scan.day) >= 0);
+
+/** Two coins of the last scan against each other; null when it has no close for one of them. */
+export function cryptoPair(config: AppConfig, first: string, second: string): (Omit<CoinPair, "day" | "points"> & Record<string, unknown>) | null {
+  const l = current(config);
+  if (l === null || first === second) return null;
+  const [a, b] = [first, second].map((symbol) => comparableCoins(l).find((c) => c.symbol === symbol));
+  if (a === undefined || b === undefined) return null;
+  const costOf = (symbol: string): number => (symbol === "BTC" ? config.crypto.bitcoinCostPct : config.crypto.altcoinCostPct);
+  const pair = compareCoins(a, b, l.scan.day, { firstCostPct: costOf(first), secondCostPct: costOf(second), unusualPct: config.crypto.pairUnusualPct });
+  if (pair === null) return null;
+  const { day, points, ...rest } = pair;
+  // Rows of numbers instead of named fields: there can be a thousand.
+  return { ...rest, first, second, day: dayText(day), candlesAt: l.scan.candlesAt, points: points.map((p) => [p.day, p.ratio]), costs: [costOf(first), costOf(second)] };
 }
 
 /** The coins whose live prices the page can show. */

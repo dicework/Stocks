@@ -31,6 +31,8 @@ describe("How well something fits", () => {
   it("does not take a name with a sign in it for a short name", () => {
     equal([fit("S&P", "SPGI", "S&P Global Inc."), fit("S&P", "SPOT", "Spotify")], [2, null]);
     equal(fit("AT&T", "T", "AT&T Inc."), 2);
+    // Nor for letters that only meet where two words do.
+    isNull(fit("S&P", "ARM", "ARM Holdings PLC"));
   });
 
   it("finds names written with other signs or spaces than typed", () => {

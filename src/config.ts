@@ -412,6 +412,8 @@ export interface CryptoConfig {
   scanDelayMinutes: number;
   /** How often live prices refresh, in seconds. */
   liveSeconds: number;
+  /** In the comparison of two coins, today is called unusual when it is among this many percent of the period's highest or lowest days. */
+  pairUnusualPct: number;
   backtest: {
     from: string;
     /** Results are also given from this date on, to show whether a rule still works after the first boom. */
@@ -423,8 +425,10 @@ export interface CryptoConfig {
 
 /** The search field at the top of the page. It shapes no list and no signal. */
 export interface SearchConfig {
-  /** Results shown at once, our own lists and the rest together. */
+  /** Results shown at once, our own lists, the indexes and the rest together. */
   maxResults: number;
+  /** Of those, the most that may be market indexes; our own lists take the places they leave. */
+  indexPlaces: number;
   /** Of those, how many places are kept for what is on none of our lists. */
   outsidePlaces: number;
   /** Letters needed before anything outside this computer is asked, and the most one search may hold. */
@@ -436,6 +440,38 @@ export interface SearchConfig {
   keepMinutes: number;
   /** A coin priced further than this from Binance's coin with the same short name, in percent, is a different coin. */
   maxCoinPriceGapPct: number;
+}
+
+/**
+ * Claude's own month of paper trading (src/journal/claude-paper.ts). Claude chooses what to buy
+ * and sell; these numbers decide how much, and where it gets out. Pretend money only.
+ */
+export interface ClaudePaperConfig {
+  startingCash: number;
+  /** How long it runs, in days. */
+  days: number;
+  maxHoldings: number;
+  /** The most of the account in one stock or coin, and in all coins together, in percent. */
+  maxHoldingPct: number;
+  maxCoinsPct: number;
+  /** What one purchase may lose at its stop, in percent of the account; less in a weak market, by regime.defensiveRiskMultiplier. */
+  riskPerTradePct: number;
+  /** What all holdings together may lose at their stops, in percent of the account. */
+  maxOpenRiskPct: number;
+  /** The first stop below the price and the one that follows the highest close, in average daily ranges. */
+  stopAtr: number;
+  trailAtr: number;
+  atrDays: number;
+  minStopPct: number;
+  maxStopPct: number;
+  /** The most of a day's usual trading one purchase may be, in percent. */
+  maxVolumeSharePct: number;
+  /** The smallest part of a share and of a coin that is bought. */
+  stockLot: number;
+  coinLot: number;
+  /** Fee and slippage per side, in percent. */
+  bitcoinCostPct: number;
+  coinCostPct: number;
 }
 
 /** The correction strategy: strong stocks bought in a pullback, before the trend has resumed. */
@@ -502,6 +538,7 @@ export interface AppConfig {
   gold: GoldConfig;
   crypto: CryptoConfig;
   search: SearchConfig;
+  claudePaper: ClaudePaperConfig;
   /** Bars of daily history to request per symbol. */
   historyBars: number;
 }
@@ -736,16 +773,37 @@ export const DEFAULT_CONFIG: AppConfig = {
     autoScan: true,
     scanDelayMinutes: 10,
     liveSeconds: 15,
+    pairUnusualPct: 20,
     backtest: { from: "2020-01-01", recentFrom: "2022-01-01", minBinanceVolume: 1_500_000 },
   },
   search: {
     maxResults: 8,
+    indexPlaces: 3,
     outsidePlaces: 2,
     minLetters: 2,
     maxLetters: 40,
     pauseMs: 350,
     keepMinutes: 10,
     maxCoinPriceGapPct: 50,
+  },
+  claudePaper: {
+    startingCash: 10_000,
+    days: 31,
+    maxHoldings: 8,
+    maxHoldingPct: 20,
+    maxCoinsPct: 20,
+    riskPerTradePct: 1,
+    maxOpenRiskPct: 6,
+    stopAtr: 2.5,
+    trailAtr: 3,
+    atrDays: 14,
+    minStopPct: 3,
+    maxStopPct: 15,
+    maxVolumeSharePct: 1,
+    stockLot: 0.01,
+    coinLot: 0.0001,
+    bitcoinCostPct: 0.15,
+    coinCostPct: 0.3,
   },
 
   historyBars: 400,
@@ -757,7 +815,7 @@ export const DEFAULT_CONFIG: AppConfig = {
  * of MT5 itself has its own warning). A scan keeps the key it was made with.
  */
 export function scanSettingsKey(config: AppConfig, strategy: Strategy): string {
-  const { ai: _ai, deepAnalysis: _pages, mt5: _mt5, dipRisk: _dipAccount, trends: _trends, gold: _gold, crypto: _crypto, search: _search, dip, ...rules } = configFor(config, strategy);
+  const { ai: _ai, deepAnalysis: _pages, mt5: _mt5, dipRisk: _dipAccount, trends: _trends, gold: _gold, crypto: _crypto, search: _search, claudePaper: _claudePaper, dip, ...rules } = configFor(config, strategy);
   return fingerprint(JSON.stringify(strategy === "dip" ? { ...rules, dip } : rules));
 }
 
@@ -880,6 +938,7 @@ export function validateConfig(config: AppConfig): void {
   validateGold(config.gold, config.costs);
   validateCrypto(config.crypto);
   validateSearch(config.search);
+  validateClaudePaper(config.claudePaper);
 }
 
 function validateCrypto(c: CryptoConfig): void {
@@ -902,6 +961,8 @@ function validateCrypto(c: CryptoConfig): void {
   if (typeof c.autoScan !== "boolean") throw new Error("crypto.autoScan must be on or off");
   whole("scanDelayMinutes", c.scanDelayMinutes, 1, 720);
   whole("liveSeconds", c.liveSeconds, 5, 300);
+  // From half of the days on, a day could be both among the highest and among the lowest.
+  within("pairUnusualPct", c.pairUnusualPct, 1, 49);
   within("backtest.minBinanceVolume", c.backtest.minBinanceVolume, 0, 1e12);
   const { from, recentFrom } = c.backtest;
   for (const [name, value] of Object.entries({ from, recentFrom })) {
@@ -914,15 +975,40 @@ function validateSearch(s: SearchConfig): void {
   const whole = (name: keyof SearchConfig, lo: number, hi: number): void => {
     if (!Number.isInteger(s[name]) || s[name] < lo || s[name] > hi) throw new Error(`search.${name} must be a whole number from ${lo} to ${hi}, got ${s[name]}`);
   };
-  whole("maxResults", 2, 20);
-  // At least one place each, or one side could never be seen.
-  whole("outsidePlaces", 1, s.maxResults - 1);
+  whole("maxResults", 3, 20);
+  // At least one place each, or one kind could never be seen.
+  whole("outsidePlaces", 1, s.maxResults - 2);
+  whole("indexPlaces", 1, s.maxResults - s.outsidePlaces - 1);
   // One letter fits thousands of companies, and would be asked for with every word typed.
   whole("minLetters", 2, 10);
   whole("maxLetters", s.minLetters, 100);
   whole("pauseMs", 100, 5000);
   whole("keepMinutes", 1, 1440);
   if (!Number.isFinite(s.maxCoinPriceGapPct) || s.maxCoinPriceGapPct < 5 || s.maxCoinPriceGapPct > 95) throw new Error(`search.maxCoinPriceGapPct must be from 5 to 95, got ${s.maxCoinPriceGapPct}`);
+}
+
+function validateClaudePaper(c: ClaudePaperConfig): void {
+  const within = (name: keyof ClaudePaperConfig, lo: number, hi: number): void => {
+    if (!Number.isFinite(c[name]) || c[name] < lo || c[name] > hi) throw new Error(`claudePaper.${name} must be from ${lo} to ${hi}, got ${c[name]}`);
+  };
+  within("startingCash", 100, 1e9);
+  within("days", 1, 366);
+  within("maxHoldings", 1, 50);
+  within("maxHoldingPct", 1, 100);
+  within("maxCoinsPct", 0, 100);
+  within("riskPerTradePct", 0.1, 3);
+  within("maxOpenRiskPct", c.riskPerTradePct, 25);
+  within("stopAtr", 0.5, 10);
+  // A stop that follows more closely than the first one would be raised on the first day.
+  within("trailAtr", c.stopAtr, 15);
+  within("minStopPct", 0.1, 20);
+  within("maxStopPct", c.minStopPct + 0.1, 50);
+  within("maxVolumeSharePct", 0.01, 5);
+  within("stockLot", 0.0001, 1);
+  within("coinLot", 1e-8, 1);
+  within("bitcoinCostPct", 0, 5);
+  within("coinCostPct", 0, 5);
+  for (const name of ["days", "maxHoldings", "atrDays"] as const) if (!Number.isInteger(c[name]) || c[name] < 1) throw new Error(`claudePaper.${name} must be a whole number above zero, got ${c[name]}`);
 }
 
 function validateGold(g: GoldConfig, costs: CostConfig): void {

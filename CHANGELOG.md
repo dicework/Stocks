@@ -1,5 +1,28 @@
 # Changelog
 
+## [2026-12-31] — What we have
+- **A third button beside Stocks and Crypto, "What we have"**: one plain list of everything held
+  now, with who bought it, when, the price then and now. Real purchases stand apart from pretend
+  money. Below it, what is picked but not bought yet. Claude's month of paper trading is on the
+  page for the first time. It only reads; no list, rule or record changed.
+- Checked on screen in Zephium, desktop and phone width: no script errors.
+
+## [2026-12-31] — Compare two coins
+- **New on the Crypto side: "Compare two coins".** How many SOL (or any other coin of the last
+  scan) your BTC buys now, and whether that is more or fewer than usual, with a chart and what
+  switching there and back would have left you, costs included. The coins, amount and period
+  are remembered on this computer.
+- It only compares. No signal, strategy, paper record or past result uses it.
+- Checked on screen in Zephium, desktop and phone width, and for every coin against Bitcoin.
+
+## [2026-12-31] — Indexes in the search
+- **The search field on the Stocks side also finds market indexes**: 70 of them, such as the
+  S&P 500, Nasdaq 100, DAX and Nikkei 225, also as brokers write them (US500, GER40) or by
+  country. Each opens what it measures and its chart, without an opinion. No list, score or
+  signal changed. Every chart code was checked against TradingView.
+- Fixed: "s&p" found ARM Holdings PLC, because the letters met where two of its words do.
+- Checked on screen in Zephium, desktop and phone width: no script errors.
+
 ## [2026-12-30] — The Crypto side
 - **The page now has two sides, Stocks and Crypto.** Each tab has its own address, such as
   `/#crypto`, so it can be bookmarked.
@@ -49,8 +72,16 @@
   unchecked. Claude neutral, Codex in favour; the label went from Wait (64) to Buy (74).
 - **Crypto strategies also show their name in trading terms**, as the owner's trader wrote it
   (EMA 50/200 Trend Filter and so on), so he can recognise them.
+- **The Windows start file no longer fails when the dashboard is already running without a log
+  file** (started another way, such as `npm run server`): Windows PowerShell stops on a missing
+  file there even with `-ErrorAction SilentlyContinue`, so both files check that it exists first.
+  The stop files now also name a crypto scan when they ask whether to cut it off.
+- **Claude's month of paper trading**, asked for by the owner: from 30 December 2026 to 30 January
+  2027 Claude picks what to buy and sell with $10,000 of pretend money and writes a daily summary.
+  Code sets every size and stop, and compares with the S&P 500 and Bitcoin. Apart from all other
+  records; the hub's scans still use no AI. See "Claude's month of paper trading" in PROJECT.md.
 - Checked on screen in Zephium, desktop and phone width: no script errors.
-- 892 tests pass; typecheck clean.
+- 913 tests pass; typecheck clean.
 
 ## [2026-12-27] — World rules and connections
 - **"The world now"** on the Trends tab and as section 10 of the daily report: which big

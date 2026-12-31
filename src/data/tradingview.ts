@@ -305,6 +305,26 @@ export function toSmallCompanyFacts(providerSymbol: string, row: readonly unknow
 }
 
 /** Converts the news endpoint's items into headlines, newest first, skipping malformed ones. */
+/** What a stock or fund costs now; TradingView gives these prices 15 minutes late without an account. */
+const QUOTE_COLUMNS = ["description", "close", "open", "low", "time", "current_session"] as const;
+
+export interface StockQuote {
+  name: string | null;
+  price: number;
+  open: number;
+  low: number;
+  /** Start of the session the prices belong to, epoch ms. */
+  time: number;
+  /** Whether the regular session was running at the time of the price. */
+  trading: boolean;
+}
+
+export function toQuote(symbol: string, row: readonly unknown[]): StockQuote {
+  const [name, price, open, low, time] = [str(row[0]), num(row[1]), num(row[2]), num(row[3]), num(row[4])];
+  if (price === null || open === null || low === null || time === null || !(low > 0) || price < low || open < low) throw new Error(`${symbol}: its current price could not be read`);
+  return { name, price, open, low, time: time * 1000, trading: row[5] === "market" };
+}
+
 export function toHeadlines(items: unknown): Headline[] {
   if (!Array.isArray(items)) return [];
   const out: Headline[] = [];
@@ -517,6 +537,13 @@ export class TradingViewProvider implements MarketDataProvider, CloseProvider, C
     const response = await postScanner({ symbols: { tickers: providerSymbols }, columns: COLUMNS });
     const asOf = this.#now();
     return (response.data ?? []).map((row) => toFundamentals(row.s, row.d, asOf));
+  }
+
+  /** Current prices by symbol; a symbol the source does not know is left out. */
+  async quotes(providerSymbols: string[]): Promise<Map<string, StockQuote>> {
+    if (providerSymbols.length === 0) return new Map();
+    const response = await postScanner({ symbols: { tickers: providerSymbols }, columns: QUOTE_COLUMNS });
+    return new Map((response.data ?? []).map((row) => [row.s, toQuote(row.s, row.d)]));
   }
 
   async companies(providerSymbols: string[]): Promise<CompanyFacts[]> {

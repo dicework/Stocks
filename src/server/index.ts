@@ -28,6 +28,7 @@ import {
   runDeepReview,
 } from "../app.ts";
 import { goldState, runGoldScan } from "../app-gold.ts";
+import { heldState } from "../app-held.ts";
 import { coinsOnList, stocksOnLists } from "../app-search.ts";
 import { recordTrendPurchase, recordTrendSale, removeTrendPurchase, reviewCompany, runTrendsScan, trendsState, writeSummary } from "../app-trends.ts";
 import { type AppConfig, configFor, scanSettingsKey, type Strategy } from "../config.ts";
@@ -385,15 +386,12 @@ async function main(): Promise<void> {
     busy: () => job?.running === true,
     start: (kind, work) => startJob(kind, null, work),
   });
-  const search = new SearchService({
-    config: () => config.search,
-    stocks: () => {
-      const account = mt5InUse(config) ? (mt5.view(contextScan()) as { view?: AccountView } | null) : null;
-      const inMt5 = mt5InUse(config) ? (account?.view?.positions ?? []).flatMap((p) => p.ticker ?? []) : null;
-      return stocksOnLists(config, { momentum: current(latestScan("momentum")), dip: current(latestScan("dip")) }, inMt5);
-    },
-    coins: coinsOnList,
-  });
+  const listedStocks = (): ReturnType<typeof stocksOnLists> => {
+    const account = mt5InUse(config) ? (mt5.view(contextScan()) as { view?: AccountView } | null) : null;
+    const inMt5 = mt5InUse(config) ? (account?.view?.positions ?? []).flatMap((p) => p.ticker ?? []) : null;
+    return stocksOnLists(config, { momentum: current(latestScan("momentum")), dip: current(latestScan("dip")) }, inMt5);
+  };
+  const search = new SearchService({ config: () => config.search, stocks: listedStocks, coins: coinsOnList });
   const reload = (): void => {
     config = loadConfig();
     clients = createClients(config);
@@ -420,7 +418,7 @@ async function main(): Promise<void> {
     if (settingsChangedAt() !== loadedAt) reload();
   };
   const dashboard = join(PROJECT_ROOT, "dashboard", "index.html");
-  const scripts = new Set(["/crypto.js", "/search.js"]);
+  const scripts = new Set(["/crypto.js", "/held.js", "/search.js"]);
 
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? "/", `http://${HOST}`);
@@ -466,6 +464,10 @@ async function main(): Promise<void> {
       }
       if (req.method === "GET" && url.pathname === "/api/gold") {
         send(res, 200, goldState(config));
+        return;
+      }
+      if (req.method === "GET" && url.pathname === "/api/held") {
+        send(res, 200, heldState(config, listedStocks()));
         return;
       }
       if (req.method === "GET" && url.pathname === "/api/mt5") {

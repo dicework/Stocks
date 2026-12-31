@@ -12,7 +12,7 @@ interface Row {
 }
 interface Reply {
   status: number;
-  body: { results: Row[]; sure: boolean; first: boolean; more: number; askOutside: boolean; problem: string | null; error?: string };
+  body: { results: Row[]; indexes: Row[]; sure: boolean; indexFirst: boolean; first: boolean; more: number; moreIndexes: number; askOutside: boolean; problem: string | null; error?: string };
 }
 
 const listed = (symbol: string, name: string): ListedStock => ({ symbol, name, places: [{ tab: "trends", status: "wait" }] });
@@ -57,6 +57,47 @@ describe("Searching our own lists", () => {
     equal((await read("outside", "stocks", "a")).status, 400);
     equal((await read("nowhere", "stocks", "ab")).status, 404);
     equal(asked, []);
+  });
+});
+
+describe("Searching the market indexes", () => {
+  const indexes = (r: Reply): string[] => r.body.indexes.map((x) => x.symbol);
+
+  it("answers at once on the Stocks side, and asks nobody outside", async () => {
+    const { read, asked } = service();
+    const sp = await read("", "stocks", "S&P 500");
+    equal([indexes(sp), sp.body.sure, sp.body.indexFirst, symbols(sp)], [["SPX"], true, true, []]);
+    equal([indexes(await read("", "crypto", "S&P 500")), indexes(await read("", "stocks", "s"))], [[], []]);
+    equal(asked, []);
+  });
+
+  it("keeps to its places, says how many more fit, and leaves the rest to our own lists", async () => {
+    const { read } = service({ stocks: async () => Array.from({ length: 30 }, (_, i) => stock(`SPA${i}`, `Spa ${i}`)) }, Array.from({ length: 20 }, (_, i) => listed(`SPB${i}`, `Company ${i}`)));
+    const sp = await read("", "stocks", "sp");
+    equal([indexes(sp).length + sp.body.results.length, sp.body.results.length + sp.body.more], [6, 20]);
+    equal((await read("outside", "stocks", "sp")).body.results.length, 2);
+    const all = await read("", "stocks", "index");
+    equal([all.body.indexes.length, all.body.moreIndexes > 30], [3, true]);
+  });
+
+  it("marks what fits best: ours, unless only the index is exactly what was typed", async () => {
+    const { read } = service({}, [listed("NDAQ", "Nasdaq, Inc."), listed("DAX", "Dax Holdings")]);
+    equal([(await read("", "stocks", "nasd")).body.indexFirst, (await read("", "stocks", "nasdaq")).body.indexFirst, (await read("", "stocks", "dax")).body.indexFirst], [false, true, false]);
+    // "nik" is only somewhere inside Technik.
+    const weak = service({}, [listed("TNK", "Technik AG")]);
+    equal((await weak.read("", "stocks", "nik")).body.indexFirst, true);
+  });
+
+  it("puts a company from outside first only when it fits better than the index", async () => {
+    const { read } = service({ stocks: async () => [stock("DOW", "Dow Inc."), stock("SPGI", "S&P Global Inc.")] }, []);
+    const dow = await read("", "stocks", "dow");
+    equal([indexes(dow)[0], dow.body.sure, (await read("outside", "stocks", "dow")).body.first], ["DJI", false, true]);
+    equal([(await read("outside", "stocks", "s&p")).body.first, (await read("outside", "stocks", "s&p 500")).body.first], [false, false]);
+  });
+
+  it("still answers when the wider search does not", async () => {
+    const { read } = service({ stocks: async () => { throw new Error("down"); } });
+    equal([indexes(await read("", "stocks", "nikkei")), (await read("outside", "stocks", "nikkei")).body.problem], [["NI225"], "down"]);
   });
 });
 

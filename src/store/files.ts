@@ -57,6 +57,9 @@ export const paths = {
   cryptoPaper: join(DATA_DIR, "crypto-paper.json"),
   cryptoBacktest: join(DATA_DIR, "crypto-backtest.json"),
   cryptoChoices: join(DATA_DIR, "crypto-choices.json"),
+  /** Claude's own month of paper trading, and its daily summaries. */
+  claudePaper: join(DATA_DIR, "claude-paper.json"),
+  claudePaperDir: join(DATA_DIR, "claude-paper"),
   /** The daily reports, one page per trading day, and what each leaves for the next. */
   reportDir: join(DATA_DIR, "reports"),
   dailyReports: join(DATA_DIR, "daily-reports.json"),

@@ -1,7 +1,9 @@
 import { describe, it } from "node:test";
 
-import { equal } from "../core/testing.ts";
-import { type ListRow, listedCoins, mergeRows, outsideCoins, outsideStocks } from "./search.ts";
+import { readQuery } from "../core/search.ts";
+import { equal, notNull } from "../core/testing.ts";
+import { INDEXES } from "./indexes.ts";
+import { findIndexes, type ListRow, listedCoins, mergeRows, outsideCoins, outsideStocks } from "./search.ts";
 
 const row = (tab: ListRow["tab"], symbol: string, status: ListRow["status"], over: Partial<ListRow> = {}): ListRow => ({ tab, symbol, status, name: `${symbol} Inc.`, marketCap: 1e9, ...over });
 
@@ -27,6 +29,42 @@ describe("The coins of the last scan", () => {
   it("start with Bitcoin, which the altcoin list leaves out, and keep those the filters refused", () => {
     const coins = [{ symbol: "NEW", name: "Newcoin", marketCap: null, refused: "it has only 20 days of history" }, { symbol: "ETH", name: "Ethereum", marketCap: 3e11, refused: null }];
     equal(listedCoins(coins), [{ symbol: "BTC", name: "Bitcoin", refused: null }, { symbol: "ETH", name: "Ethereum", refused: null }, { symbol: "NEW", name: "Newcoin", refused: "it has only 20 days of history" }]);
+  });
+});
+
+describe("The market indexes", () => {
+  const found = (text: string): string[] => findIndexes(notNull(readQuery(text))).map((x) => x.symbol);
+  const first = (text: string): unknown => { const [x] = findIndexes(notNull(readQuery(text))); return [x?.symbol, x?.fit]; };
+
+  it("are found however people and brokers write them", () => {
+    for (const text of ["S&P 500", "s&p500", "sp500", "sp 500", "US500", "us 500", "spx", "S&P 500 index"]) equal(found(text)[0], "SPX", text);
+    for (const text of ["nasdaq 100", "NAS100", "us100", "ndx"]) equal(found(text)[0], "NDX", text);
+    for (const text of ["dow jones", "us30", "djia"]) equal(found(text)[0], "DJI", text);
+    for (const text of ["ger40", "dax", "Germany"]) equal(found(text)[0], "DAX", text);
+    equal([found("nikkei")[0], found("jp225")[0], found("footsie")[0], found("russell")[0], found("asx")[0]], ["NI225", "NI225", "UKX", "RUT", "XJO"]);
+  });
+
+  it("say when exactly this one was typed", () => {
+    equal([first("nasdaq"), first("us500"), first("DAX index")], [["IXIC", 0], ["SPX", 0], ["DAX", 0]]);
+    equal([first("dow"), first("semiconductor"), first("japan")], [["DJI", 2], ["SOX", 2], ["NI225", 2]]);
+  });
+
+  it("stay out of the way of companies while a word is still short", () => {
+    // On the way to Comcast, Intel, Indiana, Costco and UnitedHealth.
+    for (const text of ["com", "in", "ind", "cos", "uni"]) equal(found(text), [], text);
+    equal(found("composite").includes("IXIC"), true);
+  });
+
+  it("are all found by the word itself", () => {
+    for (const text of ["index", "Indexes", "indices"]) equal(found(text).length, INDEXES.length, text);
+  });
+
+  it("have one short name and one chart each, and no name that belongs to two", () => {
+    const twice = (list: string[]): string[] => list.filter((x, i) => list.indexOf(x) !== i);
+    equal(twice(INDEXES.map((x) => x.symbol)), []);
+    equal(twice(INDEXES.map((x) => x.chart)), []);
+    equal(INDEXES.filter((x) => !/^[A-Z]+:[A-Z0-9]+$/.test(x.chart) || !x.about.endsWith(".")).map((x) => x.symbol), []);
+    for (const x of INDEXES) for (const name of [x.symbol, x.name, ...x.also]) equal(findIndexes(notNull(readQuery(name))).filter((f) => f.fit === 0).length <= 1, true, name);
   });
 });
 

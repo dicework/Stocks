@@ -10,7 +10,7 @@ import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
-import { addFavourite, chooseSettings, chooseSwitch, cryptoCoin, cryptoScanDue, cryptoState, cryptoSymbols, loadCryptoScan, removeFavourite, runCryptoScan } from "../app-crypto.ts";
+import { addFavourite, chooseSettings, chooseSwitch, cryptoCoin, cryptoPair, cryptoScanDue, cryptoState, cryptoSymbols, loadCryptoScan, removeFavourite, runCryptoScan } from "../app-crypto.ts";
 import type { AppConfig } from "../config.ts";
 import { CryptoData } from "../data/crypto.ts";
 import type { CryptoDataProvider, CryptoMarketNumbers, CryptoMood, Headline, LivePrice } from "../data/types.ts";
@@ -175,6 +175,12 @@ export class CryptoService {
     if (what === "coin") {
       const coin = cryptoCoin(config, (query.get("symbol") ?? "").toUpperCase());
       return coin === null ? { status: 404, body: { error: "This coin was not part of the last scan" } } : { status: 200, body: coin };
+    }
+    if (what === "compare") {
+      const [first, second] = ["first", "second"].map((k) => (query.get(k) ?? "").toUpperCase()) as [string, string];
+      if (first === second) return { status: 400, body: { error: "Choose two different coins" } };
+      const pair = cryptoPair(config, first, second);
+      return pair === null ? { status: 404, body: { error: "One of these coins was not part of the last scan" } } : { status: 200, body: pair };
     }
     return { status: 404, body: { error: "not found" } };
   }

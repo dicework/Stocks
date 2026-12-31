@@ -57,12 +57,18 @@ export function fitOf(item: Named, query: Query): Fit | null {
     const words = name.split(" ");
     if (words.some((_, i) => words.slice(i).join("").startsWith(query.letters))) return 2;
   }
-  return name.includes(query.words) || (query.ticker !== null && symbol.includes(query.ticker)) ? 3 : null;
+  // Several words only fit from the start of a word: "s&p" is not in "Holdings PLC".
+  return (!query.words.includes(" ") && name.includes(query.words)) || (query.ticker !== null && symbol.includes(query.ticker)) ? 3 : null;
 }
 
 /** Whether exactly this was typed: its short name, or its whole name. */
 export function isTyped(item: Named, query: Query): boolean {
   return fitOf(item, query) === 0 || wordsOf(item.name) === query.words;
+}
+
+/** Whether its name begins with what was typed, not just one of its later words. */
+export function startsName(item: Named, query: Query): boolean {
+  return wordsOf(item.name).startsWith(query.words);
 }
 
 /** Everything that fits, the best first. Between equals the given order stays, so give the biggest first. */

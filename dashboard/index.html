@@ -245,6 +245,11 @@ tr[data-coin], tr[data-strategy], .fav { cursor: pointer; } tr[data-coin]:hover,
 .fav-price { text-align: right; font-weight: 600; } .fav-price .small { font-weight: 400; } .fav-say { display: flex; flex-wrap: wrap; gap: 6px 12px; min-height: 28px; align-items: center; }
 .fav-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; } .fav-add input { flex: 0 1 300px; min-width: 160px; } .fav-add input::placeholder { color: var(--muted); opacity: 1; }
 
+/* Two coins against each other */
+.pair-pick { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; } .pair-side { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; } .pair-pick input, .pair-pick select { font: inherit; font-size: 14px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--panel); color: var(--text); } .pair-pick input { width: 110px; } .pair-pick select { max-width: 220px; }
+.pair-now { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; margin: 20px 0 16px; } .pair-now b { font-size: 30px; line-height: 1.2; letter-spacing: -.02em; } #pair-answer.asking { opacity: .5; }
+.pair-say { margin: 16px 0 0; max-width: 78ch; } .pair-say h3 { margin: 0 0 4px; font-size: 17px; color: var(--text); text-transform: none; letter-spacing: -.01em; } .pair-say p { margin: 0 0 4px; font-size: 14px; } .pair-title { margin: 20px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); } #pair-chart { min-height: 210px; } #pair-chart svg { display: block; } #pair-answer .table-wrap { box-shadow: none; } .pair-table td.num .block { font-weight: 400; }
+
 .choice { display: inline-flex; gap: 3px; padding: 3px; border-radius: 10px; background: var(--panel-2); } .choice button { border: 0; border-radius: 8px; padding: 6px 12px; background: none; color: var(--muted); font-size: 13px; font-weight: 600; } .choice button:hover { color: var(--text); } .choice button[aria-pressed="true"] { background: var(--panel); color: var(--text); box-shadow: 0 0 0 1px var(--border), var(--shadow); }
 @media (prefers-color-scheme: dark) { .choice button[aria-pressed="true"] { background: #323b47; box-shadow: none; } }
 ul.headlines { list-style: none; margin: 0; padding: 0; } ul.headlines li { padding: 10px 0; border-top: 1px solid var(--border); } ul.headlines li:first-child { border-top: 0; } ul.headlines a, .headline { color: var(--text); text-decoration: none; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; } ul.headlines a:hover { text-decoration: underline; } ul.headlines .block { margin-top: 2px; }
@@ -270,17 +275,18 @@ ul.headlines.wide { display: grid; grid-template-columns: 1fr 1fr; column-gap: 4
   .strategy[aria-pressed="true"] { border-bottom-color: var(--border); box-shadow: inset 4px 0 0 var(--accent); }
 }
 @media (max-width: 760px) {
-  .areas { display: flex; } .areas button { flex: 1; } #crypto-view .btn.small, .coin-body .btn.small { min-height: 40px; }
+  .areas { display: flex; } .areas button { flex: 1 1 auto; padding: 8px 10px; white-space: nowrap; } #crypto-view .btn.small, .coin-body .btn.small { min-height: 40px; }
   .crypto-part { margin-top: 40px; } .today { padding: 16px; } .today h2 { font-size: 23px; }
   .today-answers { grid-template-columns: 1fr; gap: 14px; } .today-answers > div + div { border-left: 0; padding-left: 0; }
   .jumps button { padding: 9px 8px; } .strategy-panel { padding: 18px 16px 0; } .switch-line { padding: 14px 16px; }
+  .pair-side { width: 100%; } .pair-pick input, .pair-pick select { font-size: 16px; } .pair-side select { flex: 1; min-width: 0; max-width: none; } .choice button { min-height: 40px; }
   .strategy-settings { margin: 20px -16px 0; padding: 0 16px 16px; } .picks { display: grid; grid-template-columns: 1fr; } .pick select, .fav-add input { font-size: 16px; min-width: 0; } .signal-line .btn { width: 100%; }
   .favs { grid-template-columns: 1fr; } .fav-add input { flex: 1; } ul.headlines.wide { grid-template-columns: 1fr; } ul.headlines.wide li:nth-child(2) { border-top: 1px solid var(--border); } ul.waiting { padding-bottom: 0; } ul.headlines.waiting li { min-height: 96px; } .stack [data-live] { min-width: 0; }
   .past-groups > div { grid-template-columns: 1fr; gap: 8px; } .past-names button { padding: 8px 11px; }
   /* Signals and trades become short cards, every figure with its name. */
   .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .stack, .stack tbody { display: block; }
   .stack tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; padding: 13px 14px; } .stack tr + tr { border-top: 1px solid var(--border); } .stack td { display: block; padding: 0; border: 0; }
-  #crypto-view .stack td.num { text-align: left; } .stack td[data-label]::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); } .stack td.none { display: none; }
+  #crypto-view .stack td.num, #held-view .stack td.num { text-align: left; } .stack td[data-label]::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); } .stack td.none { display: none; }
   .stack .says { text-align: right; text-wrap: balance; } .stack td.num .block:has([data-live-day]) { display: inline; margin-left: 6px; } .facts { grid-template-columns: fit-content(54%) 1fr; } #crypto-altcoins-sub { min-height: 3em; }
 .stack td.coin:not(:has(+ .says)) { grid-column: 1 / -1; }
   /* The scanner keeps coin, score, price and month; the rest is on the coin's own page. */
@@ -362,6 +368,7 @@ ul.reasons { margin: 0; padding-left: 18px; } ul.reasons li { margin: 4px 0; }
   <nav class="areas" id="areas" aria-label="Market">
     <button type="button" data-area="stocks">Stocks</button>
     <button type="button" data-area="crypto">Crypto</button>
+    <button type="button" data-area="held">What we have</button>
   </nav>
   <div class="search" id="search" role="search">
     <div class="search-box">
@@ -384,6 +391,7 @@ ul.reasons { margin: 0; padding-left: 18px; } ul.reasons li { margin: 4px 0; }
   <div id="trends-view" hidden></div>
   <div id="gold-view" hidden></div>
   <div id="crypto-view" hidden></div>
+  <div id="held-view" hidden></div>
 
   <div id="lists-view">
   <div id="banner"></div>
@@ -435,6 +443,7 @@ ul.reasons { margin: 0; padding-left: 18px; } ul.reasons li { margin: 4px 0; }
 <dialog class="trade" id="trade-dialog"></dialog>
 
 <script src="/crypto.js"></script>
+<script src="/held.js"></script>
 <script>
 "use strict";
 
@@ -472,6 +481,9 @@ const TABS = {
   crypto: {
     intro: "Ten strategies for Bitcoin and altcoins, checked once a day after 00:00 UTC, with live prices and news. It shows signals only: you place every order yourself.",
   },
+  held: {
+    intro: "Everything held now, stocks and coins together, the newest first.",
+  },
   momentum: {
     intro: "Growth stocks in a clean uptrend, bought on a breakout or a shallow pullback. It has its own account: fill in the amount in Settings.",
     mine: "My positions",
@@ -501,8 +513,11 @@ let tab = tabInAddress() ?? (() => {
   try { return Object.hasOwn(TABS, localStorage.getItem("tab") ?? "") ? localStorage.getItem("tab") : "trends"; } catch { return "trends"; }
 })();
 
+/** The Crypto side and "What we have" stand beside the stock tabs, not among them. */
+const isStockTab = (name) => Object.hasOwn(TABS, name ?? "") && name !== "crypto" && name !== "held";
+
 /** Where the Stocks button leads back to. */
-let stockTab = tab === "crypto" ? (() => { try { const last = localStorage.getItem("stock-tab"); return last !== "crypto" && Object.hasOwn(TABS, last ?? "") ? last : "trends"; } catch { return "trends"; } })() : tab;
+let stockTab = !isStockTab(tab) ? (() => { try { const last = localStorage.getItem("stock-tab"); return isStockTab(last) ? last : "trends"; } catch { return "trends"; } })() : tab;
 
 /** Both lists as the server sent them; `state.scan`, `journal`, `backtest` and `scanOutdated` show the current tab's. */
 let lists = null;
@@ -517,7 +532,7 @@ function applyTab() {
 function showTab(next) {
   if (next === tab) return;
   tab = next;
-  if (tab !== "crypto") stockTab = tab;
+  if (isStockTab(tab)) stockTab = tab;
   try { localStorage.setItem("tab", tab); localStorage.setItem("stock-tab", stockTab); } catch {}
   history.replaceState(null, "", `#${tab}`);
   syncCryptoLive();
@@ -550,12 +565,12 @@ function newsDays() {
 
 function renderTabs() {
   for (const b of document.querySelectorAll("#tabs [data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
-  for (const b of document.querySelectorAll("#areas [data-area]")) b.setAttribute("aria-current", String((b.dataset.area === "crypto") === (tab === "crypto")));
+  for (const b of document.querySelectorAll("#areas [data-area]")) b.setAttribute("aria-current", String(b.dataset.area === (isStockTab(tab) ? "stocks" : tab)));
   const t = TABS[tab];
-  $("tabs").hidden = tab === "crypto"; $("crypto-view").hidden = tab !== "crypto";
+  $("tabs").hidden = !isStockTab(tab); $("crypto-view").hidden = tab !== "crypto"; $("held-view").hidden = tab !== "held";
   $("tab-intro").textContent = t.intro;
   $("trends-view").hidden = tab !== "trends"; $("gold-view").hidden = tab !== "gold"; $("lists-view").hidden = !isListTab();
-  $("refresh-journal").hidden = !isListTab();
+  $("refresh-journal").hidden = !isListTab() && tab !== "held"; $("run-scan").hidden = tab === "held";
   if (!isListTab()) return;
   $("h-mine").textContent = t.mine;
   $("h-ready").textContent = t.ready;
@@ -2594,6 +2609,7 @@ function renderBanner() {
 function render() {
   renderTabs();
   if (tab === "gold") { renderGold(); renderJob(); return; }
+  if (tab === "held") { renderHeld(); renderJob(); return; }
   if (tab === "crypto") { renderCrypto(); renderJob(); syncCryptoLive(); return; }
   if (tab === "trends") {
     renderTrends(); renderJob();
@@ -2667,6 +2683,8 @@ async function load() {
     if (gold === null || !state.job?.running) await loadGold();
   } else if (tab === "crypto") {
     if (cryptoData === null || !state.job?.running) await loadCrypto();
+  } else if (tab === "held") {
+    if (held === null || !state.job?.running) await loadHeld();
   } else applyTab();
   heldKey = (state.mt5?.view?.positions ?? []).map((p) => p.ticker).join("|");
   render();
@@ -2692,7 +2710,7 @@ $("tabs").addEventListener("click", (e) => {
 });
 $("areas").addEventListener("click", (e) => {
   const b = e.target.closest("[data-area]");
-  if (b) showTab(b.dataset.area === "crypto" ? "crypto" : stockTab);
+  if (b) showTab(b.dataset.area === "stocks" ? stockTab : b.dataset.area);
 });
 window.addEventListener("hashchange", () => showTab(tabInAddress() ?? tab));
 $("crypto-view").addEventListener("change", cryptoChange);

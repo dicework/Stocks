@@ -115,7 +115,7 @@ function renderCrypto() {
   const focus = el.contains(document.activeElement) ? document.activeElement.id : "";
   const typed = $("favourite-name")?.value ?? "";
   el.innerHTML = `<div id="crypto-alerts" aria-live="polite"></div>${cryptoToday()}${cryptoTiles()}${cryptoJumps()}
-    ${cryptoHalf("bitcoin")}${cryptoHalf("altcoin")}${cryptoFavourites()}
+    ${cryptoHalf("bitcoin")}${cryptoHalf("altcoin")}${cryptoCompare()}${cryptoFavourites()}
     <section class="crypto-part" id="part-news"><h2>Crypto news</h2><div class="panel" id="crypto-news"></div></section>
     ${cryptoMoving()}${cryptoPast()}${cryptoHow()}`;
   for (const id of open) $(id)?.setAttribute("open", "");
@@ -123,6 +123,7 @@ function renderCrypto() {
   if (focus) $(focus)?.focus({ preventScroll: true });
   renderCryptoNews();
   paintCryptoLive();
+  showPair();
 }
 
 const countOf = (s, state) => s.signals.coins.filter((c) => c.state === state).length;
@@ -184,7 +185,7 @@ function cryptoTiles() {
 
 /** The page is long; these lead to its parts. */
 function cryptoJumps() {
-  const to = [["part-bitcoin", "Bitcoin"], ["part-altcoin", "Altcoins"], ["part-favourites", "Favourites"], ["part-news", "News"], ["part-scanner", "Scanner"], ["part-past", "Past results"], ["crypto-how", "How it works"]];
+  const to = [["part-bitcoin", "Bitcoin"], ["part-altcoin", "Altcoins"], ...(pairCoins() ? [["part-compare", "Compare two coins"]] : []), ["part-favourites", "Favourites"], ["part-news", "News"], ["part-scanner", "Scanner"], ["part-past", "Past results"], ["crypto-how", "How it works"]];
   return `<nav class="jumps small" aria-label="On this page"><span class="muted">On this page</span>${to.map(([id, text]) => `<button type="button" data-jump="${id}">${text}</button>`).join("")}</nav>`;
 }
 
@@ -357,6 +358,165 @@ function cryptoHow() {
     <p class="small muted">Prices and volume: Binance. Coin values, market totals and headlines: TradingView. Mood: alternative.me. This is a research tool, not financial advice.</p></div></details>`;
 }
 
+// ---------------------------------------------------------------- two coins against each other
+
+/** What was picked in the comparison, remembered on this computer only. */
+const pairPick = (() => {
+  const standard = { first: "BTC", second: "SOL", amount: 1, period: "365" };
+  try {
+    const saved = { ...standard, ...JSON.parse(localStorage.getItem("crypto-pair") ?? "{}") };
+    return saved.amount > 0 && saved.first !== saved.second ? saved : standard;
+  } catch { return standard; }
+})();
+/** The last answer, and the pair and scan it is about. */
+let pairData = null;
+let pairKey = "";
+let pairProblem = "";
+let pairWatcher = null;
+
+function savePair(change) {
+  Object.assign(pairPick, change);
+  try { localStorage.setItem("crypto-pair", JSON.stringify(pairPick)); } catch {}
+}
+
+/** A number of coins: 828 SOL, 0.001208 BTC, 8.12 billion PEPE. */
+const coinCount = (x) => (x >= 1e9 ? `${(x / 1e9).toFixed(2)} billion` : x >= 1e6 ? `${(x / 1e6).toFixed(1)} million` : x >= 1 ? x.toLocaleString("en-US", { maximumFractionDigits: x >= 1000 ? 0 : x >= 100 ? 1 : 2 }) : x.toLocaleString("en-US", { maximumSignificantDigits: 4 }));
+const pairDay = (n) => cryptoDay(new Date(n * 86_400_000).toISOString().slice(0, 10));
+
+/** A picked coin that is no longer part of the scan gives way to one that is. */
+function pairCoins() {
+  const known = cryptoData.comparable ?? [];
+  const first = known.includes(pairPick.first) ? pairPick.first : "BTC";
+  const second = [pairPick.second, "SOL", "ETH", "BTC", ...known].find((s) => s !== first && known.includes(s));
+  return second === undefined ? null : { first, second };
+}
+
+function cryptoCompare() {
+  const pair = pairCoins();
+  if (!pair) return "";
+  const mine = ["BTC", ...cryptoData.favourites.map((f) => f.symbol)].filter((s) => cryptoData.comparable.includes(s));
+  const option = (s, picked) => `<option value="${esc(s)}" ${s === picked ? "selected" : ""}>${esc(s)}${coinName(s) === s ? "" : ` · ${esc(coinName(s))}`}</option>`;
+  const choose = (which, label) => `<select id="pair-${which}" aria-label="${label}"><optgroup label="Bitcoin and favourites">${mine.map((s) => option(s, pair[which])).join("")}</optgroup><optgroup label="The other coins">${cryptoData.comparable.filter((s) => !mine.includes(s)).map((s) => option(s, pair[which])).join("")}</optgroup></select>`;
+  return `<section class="crypto-part" id="part-compare"><h2>Compare two coins</h2><p class="muted crypto-lead">How many of one coin the other one buys, today and before. For when you think about switching from one to the other.</p>
+    <div class="panel"><div class="pair-pick"><span class="pair-side"><label for="pair-amount">I have</label><input id="pair-amount" type="number" min="0" step="any" inputmode="decimal" value="${pairPick.amount}">${choose("first", "The coin you have")}</span><span class="pair-side"><span>and could switch to</span>${choose("second", "The coin you could switch to")}</span><button class="btn secondary small" type="button" id="pair-swap">Swap them</button></div><div id="pair-answer"></div></div></section>`;
+}
+
+/** Shows the pair picked now, asking for it only when it is not the one already here. */
+async function showPair() {
+  const pair = cryptoData?.scan ? pairCoins() : null;
+  if (!pair || !$("pair-answer")) return;
+  const key = `${pair.first}/${pair.second}/${cryptoData.scan.candlesAt}`;
+  if (key === pairKey) { renderPair(); return; }
+  pairKey = key;
+  $("pair-answer").classList.add("asking");
+  if (!pairData) $("pair-answer").innerHTML = `<p class="muted">Loading…</p>`;
+  let data = null, problem = "";
+  try {
+    const res = await fetch(`/api/crypto/compare?first=${encodeURIComponent(pair.first)}&second=${encodeURIComponent(pair.second)}`, { cache: "no-store" });
+    const body = await res.json();
+    if (res.ok) data = body; else problem = body.error;
+  } catch { problem = "The dashboard does not answer"; }
+  // Another pair was picked meanwhile.
+  if (pairKey !== key) return;
+  pairData = data; pairProblem = problem;
+  if (!data) pairKey = "";
+  renderPair();
+}
+
+/** The period picked, or the longest one the two coins have. */
+const pairPeriod = () => pairData.periods.find((p) => String(p.key) === pairPick.period) ?? pairData.periods.at(-1) ?? null;
+
+function pairVerdict(p) {
+  const { first, second } = pairData, one = `${coinCount(pairPick.amount)} ${first}`;
+  const time = p.key === "all" ? `since ${pairDay(p.from)}` : p.key === 90 ? "in the last 3 months" : "in the last year";
+  // 99.7% must not read as "all of them".
+  const days = (share) => (share >= 100 ? `on any other day ${time}` : `on ${Math.min(99, Math.round(share))}% of the days ${time}`);
+  const only = (to, from) => `It pays off only if ${to} then does better than ${from}: a coin that got cheaper can still get cheaper.`;
+  if (p.level === "many") return { head: `${second} is cheaper than usual, counted in ${first}`, say: `At the last close ${one} bought more ${second} than ${days(p.abovePct)}.`, mean: `Switching from ${first} to ${second} now gets you more ${second} than on most days. ${only(second, first)}` };
+  if (p.level === "few") return { head: `${second} is more expensive than usual, counted in ${first}`, say: `At the last close ${one} bought fewer ${second} than ${days(100 - p.abovePct)}.`, mean: `Switching from ${first} to ${second} now gets you fewer ${second} than on most days. The other way round, from ${second} to ${first}, gets you more ${first} than on most days. ${only(first, second)}` };
+  return { head: "Nothing unusual now", say: `At the last close ${one} bought more ${second} than ${days(p.abovePct)}, and fewer than on the rest.`, mean: "Neither switch gets you clearly more than on other days." };
+}
+
+function renderPair() {
+  const el = $("pair-answer"), d = pairData;
+  if (!el) return;
+  el.classList.remove("asking");
+  if (!d) { el.innerHTML = `<p class="muted">${esc(pairProblem)}.</p>`; return; }
+  const n = pairPick.amount, first = esc(d.first), second = esc(d.second), one = `${coinCount(n)} ${first}`, p = pairPeriod(), v = p && pairVerdict(p);
+  const name = (x) => (x.key === 90 ? "3 months" : x.key === 365 ? "1 year" : `Since ${pairDay(x.from).replace(/^\d+ /, "")}`);
+  const choice = d.periods.length > 1 ? `<div class="choice" role="group" aria-label="Compared with">${d.periods.map((x) => `<button type="button" id="pair-period-${x.key}" data-pair-period="${x.key}" aria-pressed="${x === p}">${name(x)}</button>`).join("")}</div>` : "";
+  const when = { 1: "The day before", 7: "7 days before", 30: "30 days before", 90: "90 days before", 365: "A year before" };
+  const row = (c) => `<tr><td class="coin"><b>${when[c.days]}</b><span class="small muted block">${pairDay(c.day)}</span></td>${cell(`${one} bought`, `${coinCount(n * c.ratio)} ${second}`)}${cell(`${first} since then`, signedPct(c.firstPct))}${cell(`${second} since then`, signedPct(c.secondPct))}${cell(`Switched to ${second} then, back now`, `${coinCount(n * c.back)} ${first}<span class="small block">${signedPct((c.back - 1) * 100)}</span>`)}</tr>`;
+  const costs = (1 - ((1 - d.costs[0] / 100) * (1 - d.costs[1] / 100)) ** 2) * 100;
+  el.innerHTML = `<div class="pair-now"><span>${one} buys</span><b><span id="pair-live">${coinCount(n * d.ratio)}</span> ${second}</b><span class="small muted" id="pair-when">at the last close</span></div>
+    ${v ? `${choice}<div class="pair-say"><h3>${esc(v.head)}</h3><p>${esc(v.say)}</p><p class="muted">${esc(v.mean)}</p></div>
+    <h4 class="pair-title">How many ${second} ${one} bought<span id="pair-usual" hidden>; dashed line: the usual ${coinCount(n * p.usual)}</span></h4><div class="chart" id="pair-chart"></div>` : `<p class="muted">These two have too few days together to say what is usual.</p>`}
+    ${d.changes.length ? `<h3>Which one did better?</h3><div class="table-wrap"><table class="stack pair-table"><thead><tr><th>Before the last close</th><th class="num">${one} bought</th><th class="num">${first} since then</th><th class="num">${second} since then</th><th class="num">Switched to ${second} then, back now</th></tr></thead><tbody>${d.changes.map(row).join("")}</tbody></table></div>
+    <p class="small muted">Up to the ${cryptoDay(d.day)} close (00:00 UTC). “Switched to ${second} then, back now” is what your ${one} would be today, after about ${pct(costs, 1)} in costs for switching there and back. This only compares: it is not a signal, and none of the ten strategies uses it.</p>` : ""}`;
+  drawPairChart();
+  pairWatcher?.disconnect();
+  if ($("pair-chart")) { pairWatcher = new ResizeObserver(drawPairChart); pairWatcher.observe($("pair-chart")); }
+  paintPair();
+}
+
+/** The big number follows live prices when both coins have one. */
+function paintPair() {
+  if (!pairData || !$("pair-live")) return;
+  const [a, b] = [pairData.first, pairData.second].map((s) => cryptoLive?.prices?.[s]?.price);
+  const live = a > 0 && b > 0;
+  $("pair-live").textContent = coinCount(pairPick.amount * (live ? a / b : pairData.ratio));
+  $("pair-when").textContent = live && !cryptoLive.problem ? "at live prices" : live ? "at the last prices that arrived" : "at the last close";
+}
+
+/** Drawn at the size it is shown, so its text stays readable on a phone. */
+function drawPairChart() {
+  const box = $("pair-chart"), p = pairData && pairPeriod();
+  if (!box || !p || !box.clientWidth) return;
+  const w = box.clientWidth, narrow = w < 560, h = narrow ? 210 : 250, top = 10, bottom = 26, n = pairPick.amount;
+  if (box.dataset.width === String(w)) return;
+  box.dataset.width = w;
+  // Beside the chart its name would take a third of a phone's width, so there it stands above it.
+  $("pair-usual").hidden = !narrow;
+  const points = pairData.points.filter(([d]) => d >= p.from).map(([d, r]) => [d, r * n]);
+  const [lo, hi] = [p.low.ratio * n, p.high.ratio * n], usual = p.usual * n;
+  const rough = (hi - lo || hi * 0.1) / 4, unit = 10 ** Math.floor(Math.log10(rough)), step = [1, 2, 5, 10].map((x) => x * unit).find((x) => x >= rough);
+  const from = Math.floor(lo / step + 1e-9), to = Math.max(from + 1, Math.ceil(hi / step - 1e-9));
+  const mark = (v) => (hi >= 10_000 ? v.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 2 }) : v.toLocaleString("en-US", { maximumFractionDigits: Math.min(20, Math.max(0, -Math.floor(Math.log10(step) + 1e-9))) }));
+  const ticks = Array.from({ length: to - from + 1 }, (_, i) => (from + i) * step);
+  const usualText = `usual ${coinCount(usual)}`;
+  const left = 10 + 7 * Math.max(...ticks.map((t) => mark(t).length)), right = narrow ? 8 : 14 + 7 * usualText.length;
+  const first = points[0][0], last = points.at(-1)[0];
+  const x = (d) => left + ((d - first) / (last - first)) * (w - left - right), y = (v) => top + ((to * step - v) / ((to - from) * step)) * (h - top - bottom);
+  const dates = narrow ? [0, 1] : [0, 1 / 3, 2 / 3, 1], end = points.at(-1);
+  box.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="How many ${esc(pairData.second)} ${coinCount(n)} ${esc(pairData.first)} bought from ${pairDay(first)} to ${pairDay(last)}: lowest ${coinCount(lo)}, highest ${coinCount(hi)}, usual ${coinCount(usual)}.">
+    ${ticks.map((t) => `<line x1="${left}" x2="${w - right}" y1="${y(t)}" y2="${y(t)}" stroke="var(--border)"/><text x="${left - 6}" y="${y(t) + 4}" text-anchor="end">${mark(t)}</text>`).join("")}
+    ${dates.map((s) => { const d = Math.round(first + s * (last - first)); return `<text x="${x(d)}" y="${h - 5}" text-anchor="${s === 0 ? "start" : s === 1 ? "end" : "middle"}">${pairDay(d)}</text>`; }).join("")}
+    <line x1="${left}" x2="${w - right}" y1="${y(usual)}" y2="${y(usual)}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="6 4"/>${narrow ? "" : `<text x="${w - right + 8}" y="${y(usual) + 4}">${usualText}</text>`}
+    <path d="${points.map(([d, r], i) => `${i ? "L" : "M"}${x(d).toFixed(1)},${y(r).toFixed(1)}`).join("")}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <line data-cross y1="${top}" y2="${h - bottom}" stroke="var(--muted)" visibility="hidden"/><circle data-dot cx="${x(end[0])}" cy="${y(end[1])}" r="4" fill="var(--series-1)" stroke="var(--panel)" stroke-width="2"/>
+  </svg><div class="chart-tip" hidden></div>`;
+  const cross = box.querySelector("[data-cross]"), dot = box.querySelector("[data-dot]"), tip = box.querySelector(".chart-tip");
+  const place = ([d, r]) => { dot.setAttribute("cx", x(d)); dot.setAttribute("cy", y(r)); cross.setAttribute("x1", x(d)); cross.setAttribute("x2", x(d)); };
+  box.onpointermove = (e) => {
+    const at = first + ((e.clientX - box.getBoundingClientRect().left - left) / (w - left - right)) * (last - first);
+    const near = points.reduce((a, b) => (Math.abs(b[0] - at) < Math.abs(a[0] - at) ? b : a));
+    place(near);
+    cross.setAttribute("visibility", "visible");
+    tip.innerHTML = `<b>${pairDay(near[0])}</b><span>${coinCount(n)} ${esc(pairData.first)} bought</span><span class="num">${coinCount(near[1])} ${esc(pairData.second)}</span><span>Against the usual</span><span class="num">${pct((near[1] / usual - 1) * 100, 0, true)}</span>`;
+    tip.hidden = false;
+    tip.style.left = `${x(near[0]) > w / 2 ? x(near[0]) - tip.offsetWidth - 10 : x(near[0]) + 10}px`;
+  };
+  box.onpointerleave = () => { place(end); cross.setAttribute("visibility", "hidden"); tip.hidden = true; };
+}
+
+function pickPair(change) {
+  savePair({ ...pairCoins(), ...change });
+  const pair = pairCoins();
+  for (const which of ["first", "second"]) if ($(`pair-${which}`)) $(`pair-${which}`).value = pair[which];
+  if ($("pair-amount")) $("pair-amount").value = pairPick.amount;
+  showPair();
+}
+
 // ---------------------------------------------------------------- live prices and news
 
 function paintCryptoLive() {
@@ -380,6 +540,7 @@ function paintCryptoLive() {
     $("crypto-altcoins-sub").textContent = m.bitcoinShare === null ? "" : `Bitcoin is ${pct(m.bitcoinShare, 0)} of the market`;
   }
   if ($("crypto-mood") && mood) { $("crypto-mood").textContent = mood.value; $("crypto-mood-sub").textContent = mood.label.toLowerCase(); }
+  paintPair();
   renderCryptoAlerts();
 }
 
@@ -508,6 +669,15 @@ function cryptoClick(e) {
   }
   const news = at("[data-news]");
   if (news) { cryptoNewsMine = news.dataset.news === "mine"; renderCryptoNews(); $(`news-${news.dataset.news}`)?.focus({ preventScroll: true }); return true; }
+  const period = at("[data-pair-period]");
+  if (period) { savePair({ period: period.dataset.pairPeriod }); renderPair(); $(`pair-period-${pairPick.period}`)?.focus({ preventScroll: true }); return true; }
+  if (at("#pair-swap")) {
+    const { first, second } = pairCoins();
+    // The other way round starts from what the amount buys: 0.07 BTC becomes the 57 SOL it is worth.
+    const worth = pairData?.first === first && pairData.second === second ? Number((pairPick.amount * pairData.ratio).toPrecision(4)) : pairPick.amount;
+    pickPair({ first: second, second: first, amount: worth });
+    return true;
+  }
   const jump = at("[data-jump]");
   if (jump) {
     const part = $(jump.dataset.jump);
@@ -551,6 +721,13 @@ async function cryptoChange(e) {
   } else if (el.dataset.setting) {
     const error = await cryptoPost("settings", { strategy: el.dataset.of, values: { [el.dataset.setting]: el.value } });
     if (error) alert(error);
+  } else if (el.id === "pair-first" || el.id === "pair-second") {
+    const now = pairCoins(), which = el.id.slice(5), other = which === "first" ? "second" : "first";
+    // Picking the coin that is already on the other side means the two change places.
+    pickPair({ [which]: el.value, ...(el.value === now[other] ? { [other]: now[which] } : {}) });
+  } else if (el.id === "pair-amount") {
+    const amount = Number(el.value);
+    if (amount > 0 && amount <= 1e12) { savePair({ amount }); renderPair(); } else el.value = pairPick.amount;
   }
 }
 

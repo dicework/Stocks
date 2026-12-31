@@ -640,6 +640,15 @@ tab has its own address: `/#crypto`, `/#trends`, `/#gold`, `/#momentum`, `/#dip`
   is only recorded.
 - **Scanner** (`src/engine/crypto-scanner.ts`): the trader's score of 0 to 100. A watchlist and
   not a signal: since 2022 the highest scores did worst in the following week.
+- **Compare two coins** (`src/engine/crypto-compare.ts`): how many of one coin the other buys,
+  for thinking about switching between them. Any two coins of the last scan, from its saved
+  candles; only the big number at the top follows live prices. It says where the last close
+  stands among the days before it (3 months, 1 year, all shared history): unusual means among
+  the highest or lowest `pairUnusualPct` (20%) of them. The usual is the middle day, so both
+  directions agree. "Switched then, back now" pays the costs of both coins, both ways. It is a
+  comparison and no signal: over the 92 altcoins of 30 December 2026, a coin this cheap against
+  Bitcoin beat it over the next 90 days in 38% of cases, one this dear in 44%, the rest in 34%.
+  Those are overlapping periods, and only of coins that still trade.
 - **Live**: prices every 15 seconds, market totals every 5 minutes, news every 3, only while
   the page is open. Altcoin 2's stop is watched against live prices. TradingView tags
   headlines with its own coin codes (TAO is TAOB); `cryptoNews` turns them into the short
@@ -650,15 +659,59 @@ tab has its own address: `/#crypto`, `/#trends`, `/#gold`, `/#momentum`, `/#dip`
   scan), `crypto-paper.json` (never reset it once in use), `crypto-backtest.json`,
   `crypto-choices.json` (settings, switch and favourites chosen on the page).
 
+## Claude's month of paper trading
+
+An experiment the owner asked for on 2026-12-30: for one month Claude itself picks what to buy
+and sell, with $10,000 of pretend money, and writes a summary every day. It is apart from
+everything else: no list, label, paper record or position of the hub uses it, and it reads the
+hub's lists without saving anything to them. The hub's scans still ask no AI; a scheduled task
+in the Claude app runs this once a day, and only for this month.
+
+- **Claude decides what and why, code decides how much.** Every purchase needs its reason, a plan
+  and at least one source; every sale needs its reason. The number of shares, the stop and how it
+  follows the price are worked out in `src/journal/claude-paper.ts`, the same way every time.
+- **Limits** (`claudePaper` in `src/config.ts`): at most 8 holdings, 20% of the account in one and
+  20% in coins together; a purchase risks 1% of the account down to its stop, half of it while
+  its market is below its 200-day average, and all stops together at most 6%. The stop starts 2.5
+  average daily ranges below the price (3% to 15%) and then stays 3 below the highest close; it
+  never moves down. Long only, no borrowing.
+- **Prices are the ones at that moment**, 15 minutes late for US stocks, with costs both ways.
+  Nothing is bought or sold in a closed market. A stop reached between two runs sells at the
+  stop, or at the open when the price opened below it.
+- **Compared** with the S&P 500 (SPY) and Bitcoin from the same minute, without their dividends.
+- Commands: `npm run claude-paper -- look | start | check | decide <file.json>`
+  (`src/cli/claude-paper.ts`). The account is `data/claude-paper.json`; it is opened once and
+  never started over. The daily summaries are in `data/claude-paper/`.
+- One month is far too short to prove skill: the result is mostly luck and the market's mood.
+
+## What we have
+
+One page (`/#held`) that lists everything held now in every account, the newest first: the owner's
+confirmed purchases under "Real money", and the paper records and Claude's month under "Pretend
+money", never mixed. It also lists what is picked but not bought yet. `src/journal/held.ts` puts
+the list together, `src/app-held.ts` reads the records, `dashboard/held.js` draws it. Prices are the
+last ones each record saw, each with its day; the page asks for none itself. The change is the
+price's alone, so it can differ a little from a tab that counts fees. While MetaTrader 5 is on, its
+positions stay on the Momentum tab.
+
 ## The search field
 
-One field near the top looks for stocks on the Stocks side and for coins on the Crypto
-side; changing side clears it. It matches short names and full names (`src/core/search.ts`:
+One field near the top looks for stocks and market indexes on the Stocks side and for coins
+on the Crypto side; changing side clears it. It matches short names and full names (`src/core/search.ts`:
 short name exactly, short name starts so, a word of the name starts so, somewhere inside;
 then the biggest first). One of ours is marked first, unless only something outside has
 exactly the short name typed. Our own lists answer at once: the companies of all four tabs, each
 with its label there, and the owner's confirmed positions, or the coins of the last scan,
 the refused ones included. Paper-record positions are not marked as owned.
+
+**Indexes** (`src/engine/indexes.ts`): 70 well-known ones, from the S&P 500 to the Nikkei 225,
+also under the names brokers use (US500, GER40) and by country typed in full. They answer at
+once, at most three at a time, and open what the index measures and its chart; the tool has no
+opinion on them, and no list or score reads them. The list is kept by hand, because
+TradingView's scanner leaves out the Nasdaq 100, the Nasdaq Composite and the FTSE 100 when
+searched by name. Until five letters are typed only the start of a name counts, so "com" finds
+Comcast and not every Composite. An index is marked first when exactly it was typed, or when
+nothing on our lists fits as well; a US company with exactly that short name still wins ("dow").
 
 After a short pause, and from two letters on, the server also looks beyond our lists
 (`src/data/name-search.ts`): TradingView's public scanner, the address the scans read, for
@@ -755,7 +808,7 @@ src/
                Jev news check and the AI reviews; themes, stages, company
                scores and labels of the Trends tab, its world rules and
                connections; the Gold mines search; crypto-*.ts for the Crypto side;
-               search.ts for the search field
+               search.ts for the search field, indexes.ts for the indexes it knows
   data/        TradingView provider (scanner, bars, news, ISIN lookup), looking up
                stocks and coins by name, Jev client, Claude Code and Codex runners, logins,
                MT5 bridge runner, vendored-package loader
@@ -771,8 +824,11 @@ src/
   settings.ts  .env, config.json overrides, API clients
   app.ts       flows shared by CLI and server; app-trends.ts for the Trends tab,
                app-gold.ts for the Gold mines tab, app-daily.ts for the daily report,
-               app-crypto.ts for the Crypto side, app-search.ts for the search field
-dashboard/     index.html, crypto.js for the Crypto side and search.js for the search field
+               app-crypto.ts for the Crypto side, app-search.ts for the search field,
+               app-claude-paper.ts for Claude's month of paper trading,
+               app-held.ts for the "What we have" page
+dashboard/     index.html, crypto.js for the Crypto side, held.js for "What we have" and
+               search.js for the search field
                (no build step; the scripts share one scope, so no name may be declared twice)
 vendor/        single-file bundles of the runtime dependencies
 scripts/       typecheck, vendor rebuild, toolchain lookup, read-only MT5 bridge (Python)
@@ -815,12 +871,14 @@ with a message suggesting another one.
 | POST | `/api/trends/review` | `{symbol}`: check the news of one Trends company with every AI that is ready, and look up its connections when they are missing or old |
 | POST | `/api/trends/buy`, `/sell`, `/remove` | `{symbol, shares, entryPrice, stop?}`, `{id, exitPrice}`, `{id}`: the Trends account's positions |
 | GET | `/api/gold` | Everything the Gold mines tab shows |
+| GET | `/api/held` | What every account holds now, and what is picked but not bought yet |
 | POST | `/api/gold/scan` | Start a Gold mines search and update its paper record |
 | GET | `/api/crypto`, `/api/crypto/live`, `/api/crypto/news` | The Crypto side; live prices; headlines |
 | GET | `/api/crypto/coin?symbol=` | One coin against every strategy |
+| GET | `/api/crypto/compare?first=&second=` | Two coins of the last scan against each other |
 | POST | `/api/crypto/scan`, `/api/crypto/backtest` | Start the crypto scan, or work out the past results |
 | POST | `/api/crypto/settings`, `/api/crypto/switch`, `/api/crypto/favourite` | Choices made on the page |
-| GET | `/api/search?side=&q=` | Our own lists: `side` is `stocks` or `crypto`, `q` up to 40 letters. Each result with its tabs and labels, or whether the filters left the coin out |
+| GET | `/api/search?side=&q=` | Our own lists: `side` is `stocks` or `crypto`, `q` up to 40 letters. Each result with its tabs and labels, or whether the filters left the coin out; for stocks also the `indexes` that fit |
 | GET | `/api/search/outside?side=&q=` | What is on none of our lists, never with an opinion; `problem` is set when the source does not answer |
 
 All POST endpoints require the header `x-advisor-action: 1`. Jobs (scan, prices,

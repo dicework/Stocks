@@ -13,7 +13,7 @@ url="${url:-http://127.0.0.1:8787}"
 job="$(curl -s --max-time 5 "$url/api/state" | node -e '
 let s = "";
 process.stdin.on("data", (d) => (s += d)).on("end", () => {
-  const names = { scan: "scan", journal: "price update", deep: "news check", "deep-batch": "batch of news checks", trends: "Trends scan", "trend-review": "news check", "trend-summary": "weekly summary", gold: "Gold mines scan" };
+  const names = { scan: "scan", journal: "price update", deep: "news check", "deep-batch": "batch of news checks", trends: "Trends scan", "trend-review": "news check", "trend-summary": "weekly summary", gold: "Gold mines scan", crypto: "crypto scan", "crypto-backtest": "crypto test on past prices" };
   try { const job = JSON.parse(s).job; if (job && job.running) console.log(names[job.kind] ?? job.kind); } catch {}
 });')"
 if [ -n "$job" ]; then

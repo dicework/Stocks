@@ -28,6 +28,11 @@ describe("scanSettingsKey", () => {
     for (const strategy of ["momentum", "dip"] as const) equal(changed(search, strategy), false);
   });
 
+  it("ignores Claude's own paper account, which is apart from every list", () => {
+    const claudePaper = { claudePaper: { ...DEFAULT_CONFIG.claudePaper, maxHoldings: 5 } };
+    for (const strategy of ["momentum", "dip"] as const) equal(changed(claudePaper, strategy), false);
+  });
+
   it("changes with shared settings both lists use", () => {
     const screen = { hardFilters: { ...DEFAULT_CONFIG.hardFilters, minPrice: 15 } };
     equal([changed(screen, "momentum"), changed(screen, "dip")], [true, true]);
@@ -126,11 +131,36 @@ describe("The search field's settings", () => {
   const withSearch = (patch: Partial<AppConfig["search"]>): AppConfig => ({ ...DEFAULT_CONFIG, search: { ...DEFAULT_CONFIG.search, ...patch } });
 
   it("keep at least one place for each kind of result and never ask outside after one letter", () => {
-    validateConfig(withSearch({ maxResults: 2, outsidePlaces: 1 }));
-    throwsMatching(() => validateConfig(withSearch({ outsidePlaces: 8 })), /search\.outsidePlaces/);
+    validateConfig(withSearch({ maxResults: 3, outsidePlaces: 1, indexPlaces: 1 }));
+    throwsMatching(() => validateConfig(withSearch({ maxResults: 2, outsidePlaces: 1, indexPlaces: 1 })), /search\.maxResults/);
+    throwsMatching(() => validateConfig(withSearch({ outsidePlaces: 7 })), /search\.outsidePlaces/);
+    throwsMatching(() => validateConfig(withSearch({ indexPlaces: 6 })), /search\.indexPlaces/);
+    throwsMatching(() => validateConfig(withSearch({ indexPlaces: 0 })), /search\.indexPlaces/);
     throwsMatching(() => validateConfig(withSearch({ outsidePlaces: 0 })), /search\.outsidePlaces/);
     throwsMatching(() => validateConfig(withSearch({ minLetters: 1 })), /search\.minLetters/);
     throwsMatching(() => validateConfig(withSearch({ pauseMs: 0 })), /search\.pauseMs/);
     throwsMatching(() => validateConfig(withSearch({ maxCoinPriceGapPct: Number.NaN })), /search\.maxCoinPriceGapPct/);
+  });
+});
+
+describe("The settings of Claude's paper account", () => {
+  const withPaper = (patch: Partial<AppConfig["claudePaper"]>): AppConfig => ({ ...DEFAULT_CONFIG, claudePaper: { ...DEFAULT_CONFIG.claudePaper, ...patch } });
+
+  it("keep every limit within reason", () => {
+    validateConfig(withPaper({ maxHoldings: 3 }));
+    throwsMatching(() => validateConfig(withPaper({ riskPerTradePct: 10 })), /claudePaper\.riskPerTradePct/);
+    throwsMatching(() => validateConfig(withPaper({ maxOpenRiskPct: 0.5 })), /claudePaper\.maxOpenRiskPct/);
+    throwsMatching(() => validateConfig(withPaper({ trailAtr: 1 })), /claudePaper\.trailAtr/);
+    throwsMatching(() => validateConfig(withPaper({ maxStopPct: 3 })), /claudePaper\.maxStopPct/);
+    throwsMatching(() => validateConfig(withPaper({ maxHoldings: 2.5 })), /claudePaper\.maxHoldings/);
+    throwsMatching(() => validateConfig(withPaper({ maxHoldingPct: 120 })), /claudePaper\.maxHoldingPct/);
+  });
+});
+
+describe("the comparison of two coins", () => {
+  it("never lets one day count as unusually high and unusually low", () => {
+    const withShare = (pairUnusualPct: number): AppConfig => ({ ...DEFAULT_CONFIG, crypto: { ...DEFAULT_CONFIG.crypto, pairUnusualPct } });
+    validateConfig(withShare(49));
+    for (const share of [0, 50, Number.NaN]) throwsMatching(() => validateConfig(withShare(share)), /crypto\.pairUnusualPct/);
   });
 });

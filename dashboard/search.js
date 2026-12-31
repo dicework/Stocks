@@ -1,21 +1,21 @@
 "use strict";
 /*
- * The search field near the top: stocks on the Stocks side, coins on the Crypto side.
+ * The search field near the top: stocks and market indexes on the Stocks side, coins on the Crypto side.
  * Loaded after the page's own script, whose helpers ($, esc, safeUrl, load, showTab …) it uses.
  *
- * Our own lists answer at once. After a short pause in typing the server also looks beyond
+ * Our own lists and the indexes answer at once. After a short pause in typing the server also looks beyond
  * them, so a stock or coin that is on none of them is recognised, without any opinion on it.
  * The page's own refreshes never touch the field or its list.
  */
 
 const SEARCH_SIDES = {
   stocks: {
-    label: "Search stocks",
-    hint: "Search a stock, such as NVDA or Apple",
+    label: "Search stocks and indexes",
+    hint: "Search a stock or index, like S&P 500",
     ours: "On today's lists",
     outside: "Not on today's lists: no opinion on these",
-    more: (n) => `${n} more on today's lists. Type more letters.`,
-    nothing: (text) => `No US company found for “${text}”. Check the spelling. Funds (ETFs) are not searched.`,
+    more: (n) => `${n} more on today's lists`,
+    nothing: (text) => `No US company or index found for “${text}”. Check the spelling. Funds (ETFs) are not searched.`,
     noneOfOurs: "Nothing on today's lists.",
   },
   crypto: {
@@ -23,7 +23,7 @@ const SEARCH_SIDES = {
     hint: "Search a coin, such as SOL or Solana",
     ours: "On our coin list",
     outside: "Not on our coin list",
-    more: (n) => `${n} more on our coin list. Type more letters.`,
+    more: (n) => `${n} more on our coin list`,
     nothing: (text) => `No coin found for “${text}”. Check the spelling.`,
     noneOfOurs: "Nothing on our coin list.",
   },
@@ -46,10 +46,13 @@ const finder = {
   turn: 0,
   timer: null,
   own: [],
+  indexes: [],
   outside: [],
   more: 0,
-  /** Our first result is exactly what was typed, or the first one from outside fits better: the server says so. */
+  moreIndexes: 0,
+  /** Our first result is exactly what was typed, or the first index or the first one from outside fits better: the server says so. */
   sure: false,
+  indexFirst: false,
   outsideFirst: false,
   /** Waiting for our own lists, or for the wider search. */
   readingOwn: false,
@@ -64,7 +67,7 @@ const finder = {
 };
 
 const searchTabName = (id) => document.querySelector(`#tabs [data-tab="${id}"]`)?.textContent ?? id;
-const searchRows = () => [...finder.own, ...finder.outside];
+const searchRows = () => [...finder.own, ...finder.indexes, ...finder.outside];
 
 // ---------------------------------------------------------------- asking
 
@@ -96,18 +99,20 @@ async function searchTyped() {
   const text = $("search-field").value.replace(/[^\p{L}\p{M}\p{N}.,&'’+/()!$:-]+/gu, " ").trim();
   clearTimeout(finder.timer);
   $("search-clear").hidden = $("search-field").value === "";
-  Object.assign(finder, { moved: false, enter: false, sure: false, outsideFirst: false, problem: null, readingOutside: false });
+  Object.assign(finder, { moved: false, enter: false, sure: false, indexFirst: false, outsideFirst: false, problem: null, readingOutside: false });
   if (!/[\p{L}\p{N}]/u.test(text)) {
-    Object.assign(finder, { text: null, own: [], outside: [], more: 0, readingOwn: false, open: false });
+    Object.assign(finder, { text: null, own: [], indexes: [], outside: [], more: 0, moreIndexes: 0, readingOwn: false, open: false });
     drawSearch();
     return;
   }
   finder.readingOwn = true;
   let answer;
   try { answer = await searchAsk("/api/search", side, text); }
-  catch { answer = { results: [], more: 0, askOutside: false, problem: "The dashboard does not answer." }; }
+  catch { answer = { results: [], indexes: [], more: 0, moreIndexes: 0, askOutside: false, problem: "The dashboard does not answer." }; }
   if (turn !== finder.turn) return;
-  Object.assign(finder, { text, own: answer.results, outside: [], sure: answer.sure === true, more: answer.more, readingOwn: false, readingOutside: answer.askOutside, problem: answer.problem ?? null, open: true });
+  // A dashboard started before the indexes came sends none, and still has to work.
+  const { results: own, more, moreIndexes = 0 } = answer, indexes = (answer.indexes ?? []).map((r) => ({ ...r, index: true }));
+  Object.assign(finder, { text, own, indexes, outside: [], sure: answer.sure === true, indexFirst: answer.indexFirst === true, more, moreIndexes, readingOwn: false, readingOutside: answer.askOutside, problem: answer.problem ?? null, open: true });
   drawSearch();
   if (finder.enter) searchEnter();
   if (answer.askOutside) finder.timer = setTimeout(() => searchOutside(turn, side, text), answer.pauseMs);
@@ -130,6 +135,7 @@ async function searchOutside(turn, side, text) {
 
 function searchTags(r) {
   const tag = (text, cls) => `<span class="tag ${cls}">${esc(text)}</span>`;
+  if (r.index) return tag(r.place, "neutral");
   if (r.outside) return finder.side === "stocks" ? tag(r.exchange, "neutral") : r.onBinance ? tag("Can be added", "neutral") : r.onBinance === false ? tag("Not on Binance", "neutral") : "";
   if (finder.side === "crypto") return r.refused ? tag("Left out by the filters", "warn") : tag("Passes the filters", "neutral");
   return r.places.map((p) => {
@@ -141,13 +147,15 @@ function searchTags(r) {
 function drawSearch() {
   const words = SEARCH_SIDES[finder.side], rows = searchRows(), field = $("search-field");
   // Until the reader chooses, the best fit is marked.
-  if (!finder.moved) finder.active = finder.outsideFirst ? finder.own.length : 0;
+  const beforeOutside = finder.own.length + finder.indexes.length;
+  if (!finder.moved) finder.active = finder.outsideFirst ? beforeOutside : finder.indexFirst ? finder.own.length : 0;
   const row = (r, i) => `<div class="found-row" role="option" id="found-${i}" data-found="${i}" aria-selected="${i === finder.active}"><b>${esc(r.symbol)}</b><span class="found-name">${r.name === r.symbol ? "" : esc(r.name)}</span><span class="found-tags">${searchTags(r)}</span></div>`;
   const group = (list, from, title, shown) => (list.length ? `<div role="group" aria-label="${esc(title)}">${shown ? `<div class="found-head" aria-hidden="true">${esc(title)}</div>` : ""}${list.map((r, i) => row(r, from + i)).join("")}</div>` : "");
-  $("search-list").innerHTML = group(finder.own, 0, words.ours, false) + group(finder.outside, finder.own.length, words.outside, true);
+  $("search-list").innerHTML = group(finder.own, 0, words.ours, false) + group(finder.indexes, finder.own.length, "Indexes: no opinion on these", true) + group(finder.outside, beforeOutside, words.outside, true);
 
   const notes = [];
-  if (finder.more) notes.push(words.more(finder.more));
+  const more = [finder.more && words.more(finder.more), finder.moreIndexes && `${finder.moreIndexes} more index${finder.moreIndexes === 1 ? "" : "es"}`].filter(Boolean);
+  if (more.length) notes.push(`${more.join(" and ")}. Type more letters.`);
   if (finder.problem) notes.push(finder.problem);
   else if (finder.readingOutside) notes.push("Looking beyond our lists…");
   else if (!rows.length && finder.text !== null) notes.push([...finder.text].length < 2 ? "Type one more letter." : words.nothing(finder.text));
@@ -193,7 +201,7 @@ function chooseFound(r) {
   const { side } = finder;
   clearSearch();
   $("search-field").blur();
-  if (r.outside) openFoundDrawer(r, side);
+  if (r.outside || r.index) openFoundDrawer(r, side);
   else (side === "crypto" ? openFoundCoin(r) : openFoundStock(r)).catch(() => { $("job").textContent = "The dashboard does not answer"; });
 }
 
@@ -236,20 +244,24 @@ function pointAt(row) {
   return true;
 }
 
-// ---------------------------------------------------------------- what is on none of our lists
+// ---------------------------------------------------------------- an index, and what is on none of our lists
 
 function openFoundDrawer(r, side) {
   openSymbol = null; openTrend = null; settingsData = null; openCoin = side === "crypto" ? r.symbol : null;
   const chart = safeUrl(`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(r.chart)}`);
   const link = chart ? `<a class="btn secondary" href="${esc(chart)}" target="_blank" rel="noopener noreferrer">Open the chart on TradingView</a>` : "";
-  $("drawer-title").innerHTML = `<div class="sym">${esc(r.symbol)}</div><div class="company">${esc(r.name)}${r.exchange ? ` · ${esc(r.exchange)}` : ""}</div>`;
-  $("drawer-body").innerHTML = side === "crypto" ? foundCoin(r, link) : `<p><b>It is not on any of today's lists, so the tool has no opinion on it</b>, good or bad.</p>
+  $("drawer-title").innerHTML = `<div class="sym">${esc(r.symbol)}</div><div class="company">${[r.name, r.exchange ?? r.place].filter(Boolean).map(esc).join(" · ")}</div>`;
+  $("drawer-body").innerHTML = r.index ? foundIndex(r, link) : side === "crypto" ? foundCoin(r, link) : `<p><b>It is not on any of today's lists, so the tool has no opinion on it</b>, good or bad.</p>
     <p class="found-links">${link}</p>
     <p class="small muted">Trends follows only the companies of its eight themes. The other three tabs keep only the companies that fitted their rules at the last scan.</p>`;
   $("drawer").scrollTop = 0;
   $("drawer").classList.add("open"); $("scrim").classList.add("open"); $("drawer").setAttribute("aria-hidden", "false");
   $("drawer-close").focus();
 }
+
+const foundIndex = (r, link) => `<p><b>${esc(r.about)}</b></p>
+    <p>An index is a measure, not a share, so it cannot be bought itself. The tool has no opinion on it, good or bad.</p>
+    <p class="found-links">${link}</p>`;
 
 function foundCoin(r, link) {
   const add = `<p>You can add it to your favourites. The tool then reads its prices and shows what each strategy says about it.</p>

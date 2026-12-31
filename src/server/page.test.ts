@@ -10,17 +10,17 @@ import { SETTING_FIELDS } from "../settings/editable.ts";
 const dashboard = fileURLToPath(new URL("../../dashboard/", import.meta.url));
 const read = (file: string): string => readFileSync(join(dashboard, file), "utf8");
 
-/** In the order the browser runs them. */
+/** All that share the page. */
 function scripts(): { html: string; all: string[] } {
   const html = read("index.html");
   const inline = notNull(/<script>([\s\S]*?)<\/script>/.exec(html)?.[1]);
-  return { html, all: [read("crypto.js"), inline, read("search.js")] };
+  return { html, all: [read("crypto.js"), inline, read("search.js"), read("held.js")] };
 }
 
 describe("The page's scripts", () => {
   it("fit together: a name declared in two of them would stop the whole page", () => {
     const { html, all } = scripts();
-    equal([...html.matchAll(/<script[^>]*>/g)].map((m) => m[0]), ['<script src="/crypto.js">', "<script>", '<script src="/search.js">']);
+    equal([...html.matchAll(/<script[^>]*>/g)].map((m) => m[0]), ['<script src="/crypto.js">', '<script src="/held.js">', "<script>", '<script src="/search.js">']);
     // They share one global scope in the browser, so they are compiled as one here.
     new vm.Script(all.join("\n"));
   });
